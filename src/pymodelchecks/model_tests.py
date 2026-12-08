@@ -31,10 +31,29 @@ def _imhof_cdf0(lam: np.ndarray) -> float:
 def durbin_watson_test(resid, X, alternative: str = "greater", exact=None):
     """Durbin-Watson test of regression residuals, following ``lmtest::dwtest``.
 
-    Exact p-value (eigenvalues of M A, Imhof integration) for n < 100,
-    otherwise the normal approximation. ``alternative="greater"`` (the
-    default, as in R) tests for positive autocorrelation, ``"less"`` for
-    negative, ``"two-sided"`` for either. Returns (DW, p-value).
+    How the p-value is computed. Under the null hypothesis of independent
+    normal errors, DW = e'Ae / e'e is a ratio of quadratic forms whose
+    distribution depends on the design matrix X (not only on n and the
+    number of regressors, which is why the classical tables only give
+    bounds). It equals the distribution of sum_j (lambda_j - d) z_j^2 < 0,
+    where lambda_j are the non-zero eigenvalues of M A, M = I - X(X'X)^-1 X',
+    A the first-difference matrix and z_j independent standard normals.
+
+    * ``exact=True`` (the default for n < 100, as in R): this probability
+      is computed for the actual X by numerical integration of the
+      characteristic function (Imhof 1961). The result is exact for the
+      model up to the accuracy of the numerical integration (about 1e-8 in
+      absolute terms). lmtest uses Farebrother's algorithm for the same
+      quantity; the two agree to about 1e-6.
+    * ``exact=False`` (the default for n >= 100): a normal approximation
+      using the exact mean and variance of DW for this X.
+
+    The test is valid for linear models with normal errors and fixed
+    regressors (no lagged response among the predictors).
+    ``alternative="greater"`` (the default, as in R) tests for positive
+    autocorrelation, ``"less"`` for negative, ``"two-sided"`` for either.
+
+    Returns (DW, p-value).
     """
     e = np.asarray(resid, float)
     X = np.asarray(X, float)
@@ -136,11 +155,35 @@ def model_tests(fit, time=None, order_by=None, lags: int | None = None,
     Breusch-Godfrey           autocorrelation up to ``lags``    ``bgtest(fit, order)``
     Ljung-Box                 autocorrelation up to ``lags``    ``Box.test(type =
                                                                 "Ljung-Box")``
+    Runs                      non-random order of the residual  ``tseries::
+                              signs                             runs.test()``
     ========================  ================================  ====================
 
-    For GLMs and the discrete models only the autocorrelation tests that
-    work on any residuals are run (Ljung-Box on the deviance residuals); the
-    others assume a linear model with normal errors.
+    Which tests are run depends on the model, because the tests check the
+    assumptions *of that model*:
+
+    * Linear models (OLS, WLS) assume normal errors with constant variance,
+      so all the tests above apply.
+    * GLMs and the discrete models (Poisson, logistic, ...) do not assume
+      either: the variance is meant to change with the mean, and the
+      residuals are not meant to be normal. Breusch-Pagan, White,
+      Goldfeld-Quandt and Shapiro-Wilk would therefore flag a correctly
+      specified GLM, and RESET, Durbin-Watson and Breusch-Godfrey are
+      derived for least squares. For these models only the tests that make
+      no distributional assumption about the residuals are run: Ljung-Box
+      and the runs test, on the deviance residuals. Check the variance
+      assumption of a GLM with :func:`model_plot` (scale-location panel) or
+      simulation-based residuals instead.
+
+    All models also get a **runs test** (Wald-Wolfowitz) of the signs of the
+    residuals in ``time`` order: too few runs (long stretches of positive or
+    negative residuals) point to positive autocorrelation or a missed trend,
+    too many to alternation. It assumes that, under the null hypothesis,
+    the signs are in random order; it uses the normal approximation for the
+    number of runs (as ``tseries::runs.test``), which needs roughly 10 or
+    more residuals of each sign, and ignores residuals exactly 0. It only
+    uses the signs, so it is robust but less powerful than Durbin-Watson or
+    Ljung-Box when those apply.
 
     Parameters
     ----------
@@ -230,7 +273,8 @@ def model_tests(fit, time=None, order_by=None, lags: int | None = None,
         # autocorrelation tests, in time order
         eo, Xo = (e, X) if order is None else (e[order], X[order])
         dw, p_dw = durbin_watson_test(eo, Xo)
-        rows.append(("Durbin-Watson", "positive lag-1 autocorrelation", dw,
+        how = "p for this design, Imhof" if n < 100 else "p by normal approximation"
+        rows.append(("Durbin-Watson", f"positive lag-1 autocorrelation; {how}", dw,
                      np.nan, p_dw))
         bg_lags = 1 if lags is None else int(lags)
         lagged = np.column_stack([np.r_[np.zeros(j), eo[:-j]]
@@ -252,9 +296,41 @@ def model_tests(fit, time=None, order_by=None, lags: int | None = None,
     rows.append(("Ljung-Box", f"autocorrelation up to lag {lb_lags}", q, lb_lags,
                  stats.chi2.sf(q, lb_lags)))
 
+    z_runs, p_runs, n_runs = runs_test(resid_lb)
+    rows.append(("Runs", f"non-random order of residual signs ({n_runs} runs)",
+                 z_runs, np.nan, p_runs))
+
     out = pd.DataFrame(rows, columns=["test", "checks", "statistic", "df", "p_value"])
     out["significant"] = out["p_value"] < alpha
     return out.set_index("test")
+
+
+def runs_test(resid, alternative: str = "two-sided"):
+    """Wald-Wolfowitz runs test of the signs of ``resid`` (in the given order).
+
+    Residuals above 0 and below 0 form two groups; zeros are dropped. With
+    n1 and n2 residuals of each sign, the number of runs R has mean
+    1 + 2 n1 n2 / n and variance 2 n1 n2 (2 n1 n2 - n) / (n^2 (n - 1)) if
+    the signs are in random order; the statistic is the standardized R and
+    the p-value from the normal distribution, as ``tseries::runs.test``.
+    ``alternative="less"`` tests for too few runs (positive
+    autocorrelation, trends), ``"greater"`` for too many.
+
+    Returns (z, p-value, number of runs).
+    """
+    r = np.asarray(resid, float)
+    sgn = np.sign(r[r != 0])
+    n1, n2 = int(np.sum(sgn > 0)), int(np.sum(sgn < 0))
+    n = n1 + n2
+    runs = int(1 + np.sum(sgn[1:] != sgn[:-1])) if n else 0
+    if n1 == 0 or n2 == 0:
+        return np.nan, np.nan, runs
+    m = 1 + 2 * n1 * n2 / n
+    v = 2 * n1 * n2 * (2 * n1 * n2 - n) / (n**2 * (n - 1))
+    z = (runs - m) / np.sqrt(v)
+    p = {"two-sided": 2 * stats.norm.sf(abs(z)), "less": stats.norm.cdf(z),
+         "greater": stats.norm.sf(z)}[alternative]
+    return float(z), float(p), runs
 
 
 def numerical_checks(fit):

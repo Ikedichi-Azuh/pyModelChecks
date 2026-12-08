@@ -217,15 +217,22 @@ range (95% of the sill).
 ## Influence: `influence_measures()` and `influence_plot()`
 
 ```python
-mc.influence_measures(fit)               # DFBETAS, DFFITS, COVRATIO, Cook's D, hat, influential
-mc.influence_measures(fit, flags=True)   # which of R's rules each observation breaks
-mc.influence_plot(fit)                   # index plots with the usual cut-offs
+mc.influence_measures(fit)                      # values: DFBETAS, DFFITS, COVRATIO, Cook's D, hat
+mc.influence_thresholds(fit)                    # the cut-offs: screening guidelines and R's rules
+mc.influence_measures(fit, flags="screening")   # which observation is beyond which guideline
+mc.influence_plot(fit)                          # index plots with the screening guidelines
 ```
 
 The same numbers and rules as R's `influence.measures()`, for linear models
 and GLMs: DFBETAS (change in each coefficient when the observation is left
 out, in standard errors), DFFITS (change in its own fitted value) and
 COVRATIO (change in the precision of the estimates).
+
+Values and thresholds are kept separate. `influence_thresholds()` gives the
+common screening guidelines (|DFBETAS| > 2/√n, |DFFITS| > 2√(p/n),
+|COVRATIO − 1| > 3p/n, Cook's distance > 4/n, leverage > 2p/n) and the
+stricter rules R's `influence.measures()` marks with `*`. Both are
+guidelines for where to look, not significance tests.
 
 ## Shape of each effect: `partial_residual_plot()` and `added_variable_plot()`
 
@@ -278,11 +285,27 @@ whether it is significant, using R's `lmtest` defaults:
 | Goldfeld-Quandt | variance increasing along `order_by` | `gqtest(fit)` |
 | RESET | wrong functional form | `resettest(fit)` |
 | Shapiro-Wilk | normal residuals | `shapiro.test(resid(fit))` |
-| Durbin-Watson | lag-1 autocorrelation, exact p for n < 100 | `dwtest(fit)` |
+| Durbin-Watson | lag-1 autocorrelation | `dwtest(fit)` |
 | Breusch-Godfrey | autocorrelation up to `lags` | `bgtest(fit)` |
 | Ljung-Box | autocorrelation up to `lags` | `Box.test(type = "Ljung-Box")` |
+| Runs | non-random order of the residual signs | `tseries::runs.test()` |
 
-For GLMs only Ljung-Box is run, as the others assume normal errors.
+The tests check the assumptions of the model that was fitted. A linear
+model assumes normal errors with constant variance, so all of them apply. A
+GLM does not: its variance is meant to change with the mean and its
+residuals are not meant to be normal, so the variance and normality tests
+would flag a correctly specified GLM, and RESET, Durbin-Watson and
+Breusch-Godfrey are derived for least squares. For GLMs only Ljung-Box and
+the runs test are run, on the deviance residuals.
+
+The Durbin-Watson p-value depends on the design matrix. For n < 100 it is
+computed for the actual design, by numerical integration of the
+distribution of DW (Imhof's method; lmtest uses Farebrother's algorithm for
+the same quantity). From n = 100 a normal approximation with the exact mean
+and variance for the design is used, as in R. The runs test uses only the
+signs of the residuals in `time` order and the normal approximation for the
+number of runs: robust, but less powerful than Durbin-Watson or Ljung-Box
+where those apply.
 `numerical_checks()` reports convergence, rank deficiency (aliased
 coefficients), the condition number of the scaled design matrix and, for
 binary models, separation; `model_tests()` warns about any of them.
@@ -290,14 +313,19 @@ binary models, separation; `model_tests()` warns about any of them.
 ## Binary models: `binary_diagnostics()`
 
 ```python
-res = mc.binary_diagnostics(logit_fit)   # prints Brier score, Hosmer-Lemeshow, separation
+res = mc.binary_diagnostics(logit_fit)   # Brier score, calibration intercept/slope, Hosmer-Lemeshow, separation
 res.calibration                          # the binned table behind the plot
 ```
 
 A calibration plot (observed share of 1s against the mean fitted
-probability in 10 bins, with 95% intervals), the Hosmer-Lemeshow test on the
-same bins (as `ResourceSelection::hoslem.test`), the Brier score next to the
-score of always predicting the mean, and a check for separation.
+probability in 10 bins, with 95% intervals and the diagonal of perfect
+calibration), the calibration intercept and slope (logistic regression of y
+on the logit of the fitted probabilities), the Brier score next to the score
+of always predicting the mean, the Hosmer-Lemeshow test on the bins (as
+`ResourceSelection::hoslem.test`) and a check for separation. Hosmer-Lemeshow
+depends on the number and placement of the bins, has little power in small
+samples and flags trivial differences in large ones: use it alongside the
+plot and the other measures, not on its own.
 
 ## Checked against R
 
@@ -312,11 +340,13 @@ score of always predicting the mean, and a check for separation.
 * `car::vif()` for `lm` and Poisson `glm`, with and without a factor, to
   1e-6 (`tests/fixtures/make_vif_reference.R`).
 * `lmtest` (`bptest`, `gqtest`, `resettest`, `dwtest`, `bgtest`),
-  `shapiro.test()` and `Box.test()`: identical statistics; p-values to 1e-6
-  (the exact Durbin-Watson p-value uses Imhof's method, lmtest Farebrother's).
+  `shapiro.test()`, `Box.test()` and `tseries::runs.test()`: identical
+  statistics; p-values to 1e-6 (for n < 100 the Durbin-Watson p-value is
+  computed with Imhof's method, lmtest uses Farebrother's).
 * `influence.measures()` for `lm` and Poisson `glm` (values and the
   influential flags), `residuals(type = "partial")`, `car::avPlots()`,
-  condition indices from the SVD and the Hosmer-Lemeshow statistic
+  condition indices from the SVD, the Hosmer-Lemeshow statistic and the
+  calibration intercept and slope
   (`tests/fixtures/make_extra_reference.R`).
 * gstat 2.1 `variogram()`: identical pair counts, distances and
   semivariances; `fit.variogram(fit.method = 1)` spherical and exponential

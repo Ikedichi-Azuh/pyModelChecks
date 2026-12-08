@@ -42,14 +42,22 @@ def test_model_tests_match_lmtest(n):
     lb = mc.model_tests(smf.ols("y ~ x + z", d).fit(), lags=5).loc["Ljung-Box"]
     np.testing.assert_allclose(lb["statistic"], ref["lb"]["statistic"], rtol=1e-6)
     np.testing.assert_allclose(lb["p_value"], ref["lb"]["p"], rtol=1e-6)
+    runs = mc.model_tests(smf.ols("y ~ x + z", d).fit()).loc["Runs"]
+    np.testing.assert_allclose(runs["statistic"], ref["runs"]["statistic"], rtol=1e-8)
+    np.testing.assert_allclose(runs["p_value"], ref["runs"]["p"], rtol=1e-6)
 
 
 def _infl(fit, ref, rtol=1e-6):
     vals = mc.influence_measures(fit)
     flags = mc.influence_measures(fit, flags=True)
-    np.testing.assert_allclose(vals.drop(columns="influential").to_numpy(),
+    np.testing.assert_allclose(vals.to_numpy(),
                                np.asarray(ref["values"]), rtol=rtol, atol=1e-7)
     np.testing.assert_array_equal(flags.to_numpy(), np.asarray(ref["inf"]))
+    assert mc.influence_measures(fit, flags="r_rules").equals(flags)
+    scr = mc.influence_measures(fit, flags="screening")
+    th = mc.influence_thresholds(fit)["screening"]
+    np.testing.assert_array_equal(scr["cook_d"], vals["cook_d"] > 4 / len(vals))
+    assert th["Cook's distance"] == 4 / len(vals)
 
 
 def test_influence_measures_match_r():
@@ -89,3 +97,9 @@ def test_hosmer_lemeshow_and_brier_match_r():
                               plot=False)
     np.testing.assert_allclose(r.hosmer_lemeshow, REF["hoslem"]["statistic"], rtol=1e-5)
     np.testing.assert_allclose(r.brier, REF["hoslem"]["brier"], rtol=1e-6)
+
+
+def test_calibration_line_matches_r():
+    r = mc.binary_diagnostics(smf.probit("yb ~ x + z", DATA).fit(disp=0), plot=False)
+    np.testing.assert_allclose([r.calibration_intercept, r.calibration_slope],
+                               REF["calib_probit"], rtol=1e-5, atol=1e-7)

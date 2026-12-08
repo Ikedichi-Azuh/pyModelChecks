@@ -35,7 +35,44 @@ def _parts(fit):
     return Xw, e, pear, disp, glm_like
 
 
-def influence_measures(fit, flags: bool = False):
+def influence_thresholds(fit):
+    """Flagging thresholds for the influence measures, as a table.
+
+    Two sets are given, because there is no single correct cut-off:
+
+    * ``screening``: the size-adjusted guidelines common in textbooks
+      (Belsley, Kuh & Welsch 1980; Cook 1977): |DFBETAS| > 2/sqrt(n),
+      |DFFITS| > 2 sqrt(p/n), Cook's distance > 4/n, |COVRATIO - 1| > 3p/n,
+      leverage > 2p/n. They are deliberately sensitive: they point to
+      observations worth a look.
+    * ``r_rules``: the stricter rules R's ``influence.measures()`` uses to
+      mark observations with ``*``: |DFBETAS| > 1, |DFFITS| > 3 sqrt(p/(n-p)),
+      |1 - COVRATIO| > 3p/(n-p), Cook's distance above the median of
+      F(p, n - p), leverage > 3p/n.
+
+    Both are screening guidelines, not tests: an observation beyond them is
+    not wrong, and one inside them is not necessarily harmless. Look at the
+    observation, and at how much the conclusions change without it.
+
+    Returns
+    -------
+    pandas.DataFrame indexed by measure, columns ``screening`` and ``r_rules``
+    (numbers; for COVRATIO the allowed distance from 1).
+    """
+    import pandas as pd
+
+    Xw, *_ = _parts(fit)
+    n = Xw.shape[0]
+    p = int(np.linalg.matrix_rank(Xw))
+    return pd.DataFrame(
+        {"screening": [2 / np.sqrt(n), 2 * np.sqrt(p / n), 3 * p / n, 4 / n, 2 * p / n],
+         "r_rules": [1.0, 3 * np.sqrt(p / (n - p)), 3 * p / (n - p),
+                     float(stats.f.ppf(0.5, p, n - p)), 3 * p / n]},
+        index=pd.Index(["|DFBETAS|", "|DFFITS|", "|COVRATIO - 1|", "Cook's distance",
+                        "leverage"], name="measure"))
+
+
+def influence_measures(fit, flags=False):
     """DFBETAS, DFFITS, COVRATIO, Cook's distance and leverage per observation.
 
     Follows R's ``influence.measures()`` for ``lm`` and ``glm`` fits (and
@@ -51,17 +88,19 @@ def influence_measures(fit, flags: bool = False):
       observation changes the precision of the estimates.
     * ``cook_d``, ``hat``: Cook's distance and leverage.
 
-    An observation is marked ``influential`` when any of R's rules holds:
-    |DFBETAS| > 1, |DFFITS| > 3 sqrt(p / (n - p)), |1 - COVRATIO| > 3p / (n - p),
-    the F(p, n - p) probability of Cook's distance > 0.5, or leverage > 3p/n.
+    The values and the thresholds are kept apart: by default only the
+    values are returned. :func:`influence_thresholds` lists the cut-offs;
+    ``flags`` applies them.
 
     Parameters
     ----------
     fit : fitted statsmodels OLS, WLS, GLM or discrete (Logit, Probit,
         Poisson) model.
-    flags : bool
-        If True, return the table of which rule each observation breaks
-        (True/False per column) instead of the values.
+    flags : False, "screening" or "r_rules"
+        False (default) returns the values. ``"screening"`` returns, for each
+        observation and measure, whether it is beyond the common screening
+        guideline; ``"r_rules"`` (or True) the same for R's stricter rules.
+        These are guidelines for where to look, not significance tests.
 
     Returns
     -------
@@ -99,26 +138,30 @@ def influence_measures(fit, flags: bool = False):
     vals["cov_r"] = cov_r
     vals["cook_d"] = cook
     vals["hat"] = h
+    if not flags:
+        return vals
 
-    inf = pd.DataFrame(np.abs(dfbetas) > 1, columns=cols, index=labels)
-    inf["dffit"] = np.abs(dffit) > 3 * np.sqrt(p / (n - p))
-    inf["cov_r"] = np.abs(1 - cov_r) > 3 * p / (n - p)
-    inf["cook_d"] = stats.f.cdf(cook, p, n - p) > 0.5
-    inf["hat"] = h > 3 * p / n
-    if flags:
-        return inf
-    vals["influential"] = inf.any(axis=1).to_numpy()
-    return vals
+    which = "r_rules" if flags is True else flags
+    if which not in ("screening", "r_rules"):
+        raise ValueError('flags must be False, "screening" or "r_rules"')
+    th = influence_thresholds(fit)[which]
+    inf = pd.DataFrame(np.abs(dfbetas) > th["|DFBETAS|"], columns=cols, index=labels)
+    inf["dffit"] = np.abs(dffit) > th["|DFFITS|"]
+    inf["cov_r"] = np.abs(1 - cov_r) > th["|COVRATIO - 1|"]
+    inf["cook_d"] = cook > th["Cook's distance"]
+    inf["hat"] = h > th["leverage"]
+    return inf
 
 
 def influence_plot(fit, id_n: int = 3, ncols=None, figsize=None, title=None):
-    """Index plots of DFBETAS (one panel per coefficient), DFFITS and COVRATIO.
+    """Index plots of DFBETAS (one panel per coefficient), DFFITS, COVRATIO
+    and Cook's distance.
 
-    Dashed lines mark the size-adjusted cut-offs common in practice:
-    +-2/sqrt(n) for DFBETAS, +-2 sqrt(p/n) for DFFITS and 1 +- 3p/n for
-    COVRATIO. Points beyond them are red; the ``id_n`` most extreme in each
-    panel are labelled. The stricter rules of R's ``influence.measures()``
-    are in the ``influential`` column of :func:`influence_measures`.
+    Dashed lines mark the common screening guidelines from
+    :func:`influence_thresholds`: +-2/sqrt(n) for DFBETAS, +-2 sqrt(p/n) for
+    DFFITS, 1 +- 3p/n for COVRATIO and 4/n for Cook's distance. Points beyond
+    them are red and the ``id_n`` most extreme in each panel are labelled.
+    These lines show where to look, not which observations are wrong.
 
     Returns
     -------
@@ -129,14 +172,15 @@ def influence_plot(fit, id_n: int = 3, ncols=None, figsize=None, title=None):
     from .model_plot import _model_title
 
     tab = influence_measures(fit)
+    th = influence_thresholds(fit)["screening"]
     n = len(tab)
-    p = sum(c.startswith("dfb_") for c in tab.columns)
     idx = np.arange(n)
     labels = np.asarray(tab.index)
-    panels = [(c, f"DFBETAS: {c[4:]}", 2 / np.sqrt(n), 0.0)
+    panels = [(c, f"DFBETAS: {c[4:]}", th["|DFBETAS|"], 0.0, True)
               for c in tab.columns if c.startswith("dfb_")]
-    panels += [("dffit", "DFFITS", 2 * np.sqrt(p / n), 0.0),
-               ("cov_r", "COVRATIO", 3 * p / n, 1.0)]
+    panels += [("dffit", "DFFITS", th["|DFFITS|"], 0.0, True),
+               ("cov_r", "COVRATIO", th["|COVRATIO - 1|"], 1.0, True),
+               ("cook_d", "Cook's distance", th["Cook's distance"], 0.0, False)]
     if ncols is None:
         ncols = 2 if len(panels) <= 4 else 3
     nrows = int(np.ceil(len(panels) / ncols))
@@ -144,13 +188,13 @@ def influence_plot(fit, id_n: int = 3, ncols=None, figsize=None, title=None):
         figsize = (3.6 * ncols, 2.8 * nrows)
     fig, axes = plt.subplots(nrows, ncols, figsize=figsize, squeeze=False)
     axes = list(axes.ravel())
-    for ax, (col, name, cut, centre) in zip(axes, panels):
+    for ax, (col, name, cut, centre, both) in zip(axes, panels):
         v = tab[col].to_numpy()
         dev = np.abs(v - centre)
         out = dev > cut
         ax.vlines(idx, centre, v, color=np.where(out, ALERT, POINT), lw=1)
         ax.scatter(idx[out], v[out], s=14, color=ALERT, zorder=3)
-        for c in (centre - cut, centre + cut):
+        for c in ((centre - cut, centre + cut) if both else (centre + cut,)):
             ax.axhline(c, color=INK_2, ls="--", lw=1)
         ax.axhline(centre, color=INK, lw=0.8)
         for i in np.argsort(-dev)[:id_n]:

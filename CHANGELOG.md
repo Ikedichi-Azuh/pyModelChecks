@@ -8,11 +8,11 @@ First release.
 - `autocorr_plot()` checks residual autocorrelation: ACF and PACF side by side (`time=`, `nlags=`), normalized residuals for GLS/GLSAR (`normalise=True` by default, like R's `resid(type = "normalized")`), and residual variograms with `variogram=True`, `method="spherical"`/`"exponential"` (both by default) and `coords=`. `residual_variogram()` returns the fitted nugget, sill and range.
 - `predictor_plot()` plots standardized residuals against each predictor, from the formula or the design matrix.
 - `flagged_points()` (also `fig.flagged` from `model_plot()`) lists observations with |studentized residual| > 2, leverage > 2p/n or Cook's distance > 4/n.
-- `model_tests()` runs Breusch-Pagan, White, Goldfeld-Quandt, RESET, Shapiro-Wilk, Durbin-Watson (exact p-value for n < 100), Breusch-Godfrey and Ljung-Box with R's `lmtest` defaults; `numerical_checks()` reports convergence, rank deficiency, the condition number and separation.
-- `influence_measures()` and `influence_plot()`: DFBETAS, DFFITS, COVRATIO and R's influence rules, as `influence.measures()`.
+- `model_tests()` runs Breusch-Pagan, White, Goldfeld-Quandt, RESET, Shapiro-Wilk, Durbin-Watson (p-value for the actual design by Imhof's method for n < 100, normal approximation above), Breusch-Godfrey, Ljung-Box and a runs test, with R's defaults; GLMs get only the tests that make no distributional assumption about the residuals; `numerical_checks()` reports convergence, rank deficiency, the condition number and separation.
+- `influence_measures()` and `influence_plot()`: DFBETAS, DFFITS and COVRATIO, as `influence.measures()`; `influence_thresholds()` gives the screening guidelines and R's rules separately from the values.
 - `partial_residual_plot()` and `added_variable_plot()`, as `car::crPlots()` and `car::avPlots()`.
 - `condition_indices()`: Belsley-Kuh-Welsch condition indices and variance-decomposition proportions.
-- `binary_diagnostics()`: calibration plot, Hosmer-Lemeshow test, Brier score and separation check for logistic and probit models.
+- `binary_diagnostics()`: calibration plot with the line of perfect calibration, calibration intercept and slope, Brier score, Hosmer-Lemeshow test and separation check for logistic and probit models.
 - `vif()` gives variance inflation factors per model term, with the generalized VIF for factors, as R's `car::vif` (checked against it); `plot=True` adds a bar chart.
 - The variogram has a permutation envelope (`envelope=True`, `n_perm=99`).
 - Checked against R 4.3 and gstat 2.1 (`tests/test_r_reference.py`). This found and fixed the leave-one-out dispersion of GLM studentized residuals for Gamma/Gaussian-type families, which now uses deviance residuals like R's `rstudent()`.

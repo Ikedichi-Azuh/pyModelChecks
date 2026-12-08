@@ -150,18 +150,23 @@ Cook's distance sums up an observation's influence on the whole fit. R's `influe
 * **DFFITS** (`dffit`): how much the observation's own fitted value changes when it is left out.
 * **COVRATIO** (`cov_r`): whether the observation makes the estimates more (above 1) or less (below 1) precise.
 
-`influential` is True when any of R's rules holds (|DFBETAS| > 1, large DFFITS, COVRATIO far from 1, Cook's distance or leverage); `flags=True` shows which rule.
+The values and the thresholds are kept apart. `mc.influence_thresholds(fit)` lists two sets of cut-offs: the common **screening** guidelines (|DFBETAS| > 2/√n, |DFFITS| > 2√(p/n), |COVRATIO − 1| > 3p/n, Cook's distance > 4/n, leverage > 2p/n) and the stricter rules R's `influence.measures()` marks with `*`. Both are guidelines for where to look, not tests: an observation beyond them is not wrong, and one inside them is not necessarily harmless.
 """)
 code(r"""
 infl = mc.influence_measures(lm)
 
-infl[infl.influential].round(3)
+mc.influence_thresholds(lm).round(3)
+""")
+code(r"""
+flags = mc.influence_measures(lm, flags="r_rules")      # or flags="screening"
+
+infl[flags.any(axis=1)].round(3)
 """)
 code(r"""
 mc.influence_plot(lm);
 """)
 md(r"""
-Observation 119 alone moves the slope by more than four standard errors (DFBETAS for x) and breaks every rule; observation 7, with its large residual, mainly shifts its own fitted value and makes the estimates less precise (COVRATIO below 1). The dashed lines in the plot are the usual size-adjusted cut-offs (±2/√n for DFBETAS, ±2√(p/n) for DFFITS, 1 ± 3p/n for COVRATIO).
+Observation 119 alone moves the slope by more than four standard errors (DFBETAS for x) and breaks every rule; observation 7, with its large residual, mainly shifts its own fitted value and makes the estimates less precise (COVRATIO below 1). The dashed lines in the plot are the screening guidelines from `influence_thresholds()` (±2/√n for DFBETAS, ±2√(p/n) for DFFITS, 1 ± 3p/n for COVRATIO, 4/n for Cook's distance): they show where to look, not which observations are wrong.
 
 ## 15. Residuals vs each predictor: `predictor_plot()`
 
@@ -310,8 +315,15 @@ The plots show *how* an assumption fails; the tests give a p-value for *whether*
 | RESET | wrong functional form |
 | Shapiro-Wilk | normal residuals |
 | Durbin-Watson, Breusch-Godfrey, Ljung-Box | autocorrelation, in the order of `time=` |
+| Runs | non-random order of the residual signs |
 
-For GLMs only the Ljung-Box test is run, since the others assume normal errors. Here the time-series model from section 18 and the model with the missing x² term:
+**Which tests for which model.** The tests check the assumptions *of the model you fitted*. A linear model assumes normal errors with constant variance, so all of them apply. A GLM does not: its variance is meant to change with the mean and its residuals are not meant to be normal, so Breusch-Pagan, White, Goldfeld-Quandt and Shapiro-Wilk would flag a correctly specified GLM, and RESET, Durbin-Watson and Breusch-Godfrey are derived for least squares. For GLMs only the tests without distributional assumptions on the residuals are run (Ljung-Box and the runs test, on the deviance residuals). That is not a gap: those assumptions are simply not part of a GLM.
+
+**Durbin-Watson p-value.** The null distribution of DW depends on the design matrix, not only on n and the number of predictors (which is why printed tables give only bounds). For n < 100 the p-value is computed for the actual design: DW is a ratio of quadratic forms, and its distribution function is evaluated by numerical integration (Imhof's method; R's lmtest uses Farebrother's algorithm for the same quantity, and the two agree to about 1e-6). From n = 100 a normal approximation with the exact mean and variance for this design is used, as in R. The `checks` column says which was used.
+
+**Runs test.** Counts the runs of positive and negative residuals in `time` order. Too few runs (long stretches of one sign) point to autocorrelation or a missed trend, too many to alternation. It only assumes that the signs are in random order under the null hypothesis, uses the normal approximation (as `tseries::runs.test`, fine with about 10 or more residuals of each sign) and, because it only uses the signs, is robust but less powerful than Durbin-Watson or Ljung-Box where those apply.
+
+Here the time-series model from section 18 and the model with the missing x² term:
 """)
 code(r"""
 mc.model_tests(smf.ols("y ~ x", ts).fit(), time=ts.time).round(4)
@@ -320,7 +332,7 @@ code(r"""
 mc.model_tests(fit_dq, order_by=dq.x).round(4)
 """)
 md(r"""
-The AR(1) errors show up in Durbin-Watson, Breusch-Godfrey and Ljung-Box; the missing x² term in RESET. With very large samples every test becomes significant for tiny departures, so read them together with the plots.
+The AR(1) errors show up in Durbin-Watson, Breusch-Godfrey, Ljung-Box and the runs test; the missing x² term in RESET (and White, whose squared terms pick up the curvature). With very large samples every test becomes significant for tiny departures, so read them together with the plots.
 
 `mc.numerical_checks(fit)` reports whether the fit converged, whether the design matrix has full rank (otherwise some coefficients are not identified, `NA` in R) and its condition number; `model_tests()` warns about any problem it finds.
 """)
@@ -332,9 +344,10 @@ md(r"""
 
 Classic residual plots are hard to read for 0/1 data. `mc.binary_diagnostics(fit)` checks a logistic or probit model another way:
 
-* **Calibration plot**: observations are binned by fitted probability; in a well calibrated model the observed share of 1s in each bin lies on the diagonal.
-* **Hosmer-Lemeshow test** of the same bins (as `ResourceSelection::hoslem.test`, 10 groups).
-* **Brier score**: mean squared error of the probabilities, compared with always predicting the overall share of 1s.
+* **Calibration plot**: observations are binned by fitted probability; in a well calibrated model the observed share of 1s in each bin lies on the dashed diagonal, the line of perfect calibration.
+* **Calibration intercept and slope**: a logistic regression of y on the logit of the fitted probabilities. Intercept 0 means the probabilities are right on average; slope below 1 means they are too extreme (typical of overfitting), above 1 too timid. For a logistic model checked on its own data they are 0 and 1 by construction, so they matter most on new data.
+* **Brier score**: mean squared error of the probabilities, compared with always predicting the overall share of 1s. It mixes calibration and discrimination.
+* **Hosmer-Lemeshow test** of the same bins (as `ResourceSelection::hoslem.test`, 10 groups). Use it with care and never as the only measure of calibration: the result depends on the number of bins and where their edges fall, it has little power in small samples and flags trivial differences in large ones.
 * **Separation**: fitted probabilities at 0 or 1, where the coefficients run off to infinity.
 
 Here the true effect of x is curved, but the model is a straight line on the logit scale:

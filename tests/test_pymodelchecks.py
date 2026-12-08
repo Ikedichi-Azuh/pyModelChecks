@@ -440,7 +440,7 @@ def test_numerical_checks_and_glm_tests():
     # GLMs only get the Ljung-Box test
     d["c"] = rng.poisson(np.exp(0.5 + 0.3 * d.x))
     tab = mc.model_tests(smf.glm("c ~ x", d, family=sm.families.Poisson()).fit())
-    assert list(tab.index) == ["Ljung-Box"]
+    assert list(tab.index) == ["Ljung-Box", "Runs"]
     with pytest.raises(ValueError):
         mc.binary_diagnostics(smf.glm("c ~ x", d, family=sm.families.Poisson()).fit())
     fig = mc.influence_plot(smf.ols("y ~ x", d).fit())
