@@ -317,6 +317,23 @@ The plots show *how* an assumption fails; the tests give a p-value for *whether*
 | Durbin-Watson, Breusch-Godfrey, Ljung-Box | autocorrelation, in the order of `time=` |
 | Runs | non-random order of the residual signs |
 
+| Test | OLS | WLS | GLS, GLSAR | GLM and discrete models |
+|---|---|---|---|---|
+| Breusch-Pagan, White, Goldfeld-Quandt | yes | yes, on weighted residuals | yes, on normalized residuals | not run |
+| RESET | yes | yes | yes, on the whitened model | not run |
+| Shapiro-Wilk | yes | yes, on weighted residuals | yes, on normalized residuals | not run |
+| Durbin-Watson, Breusch-Godfrey | yes | yes, on weighted residuals | yes, on normalized residuals | not run |
+| Ljung-Box, runs test | yes | yes | yes | yes, on deviance residuals |
+
+"Yes" means the test applies to the model's assumptions, not that those
+assumptions hold. The autocorrelation tests (Durbin-Watson, Breusch-Godfrey,
+Ljung-Box, runs) need a meaningful order of the observations (`time=`), and
+Durbin-Watson assumes no lagged response among the predictors. For GLS and
+GLSAR the tests use the residuals whitened with the fitted covariance, so
+they check what the correlation structure left unexplained. For GLMs,
+Ljung-Box and the runs test use the deviance residuals, whose sign and
+ordering carry the information they test.
+
 **Which tests for which model.** The tests check the assumptions *of the model you fitted*. A linear model assumes normal errors with constant variance, so all of them apply. A GLM does not: its variance is meant to change with the mean and its residuals are not meant to be normal, so Breusch-Pagan, White, Goldfeld-Quandt and Shapiro-Wilk would flag a correctly specified GLM, and RESET, Durbin-Watson and Breusch-Godfrey are derived for least squares. For GLMs only the tests without distributional assumptions on the residuals are run (Ljung-Box and the runs test, on the deviance residuals). That is not a gap: those assumptions are simply not part of a GLM.
 
 **Durbin-Watson p-value.** The null distribution of DW depends on the design matrix, not only on n and the number of predictors (which is why printed tables give only bounds). For n < 100 the p-value is computed for the actual design: DW is a ratio of quadratic forms, and its distribution function is evaluated by numerical integration (Imhof's method; R's lmtest uses Farebrother's algorithm for the same quantity, and the two agree to about 1e-6). From n = 100 a normal approximation with the exact mean and variance for this design is used, as in R. The `checks` column says which was used.

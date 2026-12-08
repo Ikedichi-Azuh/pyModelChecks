@@ -7,7 +7,7 @@ import warnings
 import numpy as np
 from scipy import stats
 
-_LINEAR = {"OLS", "WLS"}
+_LINEAR = {"OLS", "WLS", "GLS", "GLSAR"}
 
 
 # ---------------------------------------------------------------------------
@@ -105,8 +105,12 @@ def _r2_lm(target, Z):
 
 
 def _whitened(fit):
-    """y, X and residuals on the scale where the model is ordinary least squares."""
+    """y and X on the scale where the model is ordinary least squares:
+    weighted by sqrt(w) for WLS, whitened by the fitted covariance for
+    GLS/GLSAR (so the residuals are the normalized residuals)."""
     model = fit.model
+    if type(model).__name__ in {"GLS", "GLSAR"}:
+        return np.asarray(model.wendog, float), np.asarray(model.wexog, float)
     y = np.asarray(model.endog, float)
     X = np.asarray(model.exog, float)
     w = np.broadcast_to(np.asarray(getattr(model, "weights", 1.0), float), y.shape)
@@ -162,8 +166,13 @@ def model_tests(fit, time=None, order_by=None, lags: int | None = None,
     Which tests are run depends on the model, because the tests check the
     assumptions *of that model*:
 
-    * Linear models (OLS, WLS) assume normal errors with constant variance,
-      so all the tests above apply.
+    * Linear models assume normal errors with constant variance, so all the
+      tests above apply: for OLS to the residuals, for WLS to the weighted
+      residuals sqrt(w) * e, and for GLS/GLSAR to the normalized residuals
+      (whitened with the fitted covariance, as R's
+      ``resid(fit, type = "normalized")``). For GLS/GLSAR the tests therefore
+      check whether the fitted correlation structure left anything
+      unexplained, and ``time`` is ignored (the covariance fixes the order).
     * GLMs and the discrete models (Poisson, logistic, ...) do not assume
       either: the variance is meant to change with the mean, and the
       residuals are not meant to be normal. Breusch-Pagan, White,
@@ -215,12 +224,14 @@ def model_tests(fit, time=None, order_by=None, lags: int | None = None,
         warnings.warn(msg, stacklevel=2)
 
     order = None if time is None else np.argsort(np.asarray(time), kind="stable")
+    if name in {"GLS", "GLSAR"}:
+        order = None       # the fitted covariance already fixes the order
 
     if name in _LINEAR:
         y, X = _whitened(fit)
         n, k = X.shape
         e, yhat = _ols(y, X)
-        if not _const_col(X):
+        if not _const_col(X) and name in {"OLS", "WLS"}:
             warnings.warn("the model has no intercept; Breusch-Pagan, White and "
                           "RESET assume one", stacklevel=2)
         Z = _with_const(X)

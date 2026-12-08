@@ -446,3 +446,19 @@ def test_numerical_checks_and_glm_tests():
     fig = mc.influence_plot(smf.ols("y ~ x", d).fit())
     assert fig.influence.shape[0] == 100
     plt.close("all")
+
+
+def test_model_tests_gls_uses_normalized_residuals():
+    rng = np.random.default_rng(12)
+    n = 150
+    x = rng.normal(size=n)
+    e = np.zeros(n)
+    for t in range(1, n):
+        e[t] = 0.6 * e[t - 1] + rng.normal()
+    X = sm.add_constant(x)
+    y = 1 + x + e
+    ols = mc.model_tests(sm.OLS(y, X).fit())
+    glsar = mc.model_tests(sm.GLSAR(y, X, rho=1).iterative_fit(maxiter=10))
+    assert ols.loc["Breusch-Godfrey", "p_value"] < 0.01      # AR(1) left in the residuals
+    assert glsar.loc["Breusch-Godfrey", "p_value"] > 0.05    # removed by the AR(1) model
+    assert "RESET" in glsar.index
