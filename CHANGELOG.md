@@ -2,8 +2,7 @@
 
 ## 0.1.0 (unreleased)
 
-First release. These functions were developed as part of pyDHARMa and moved
-here, so that pyDHARMa can stay the Python version of R DHARMa.
+First release.
 
 - `model_plot()` draws classic 2×3 diagnostics without simulation: residuals vs fitted, Q-Q (with `qq_line` and `linetype` options), scale-location, studentized residuals vs fitted with ±2 guide lines, residuals vs leverage, and Cook's distance by observation for OLS, WLS, GLS, GLSAR, GLM and discrete models. `model_diagnostics()` returns the underlying numbers.
 - `autocorr_plot()` checks residual autocorrelation: ACF and PACF side by side (`time=`, `nlags=`), normalized residuals for GLS/GLSAR (`normalise=True` by default, like R's `resid(type = "normalized")`), and residual variograms with `variogram=True`, `method="spherical"`/`"exponential"` (both by default) and `coords=`. `residual_variogram()` returns the fitted nugget, sill and range.

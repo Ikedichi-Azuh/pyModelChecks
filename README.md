@@ -21,9 +21,8 @@ count/binary models, fitted with formulas or with arrays. The results agree
 with R (`plot(lm)`, `rstudent()`, `acf()`, gstat variograms); see
 [Checked against R](#checked-against-r).
 
-pyModelChecks complements [pyDHARMa](https://github.com/Ikedichi-Azuh/pyDHARMa),
-the Python version of the R package DHARMa for simulation-based residuals.
-`predictor_plot()` and `autocorr_plot()` also accept pyDHARMa results, so
+`predictor_plot()` and `autocorr_plot()` also accept simulation-based
+residuals from [pyDHARMa](https://github.com/Ikedichi-Azuh/pyDHARMa), so
 they work for mixed models, GAMs and other models too.
 
 ## Install
@@ -277,11 +276,8 @@ CI runs the tests on Linux, macOS and Windows for every push and pull request.
 
 pyModelChecks is maintained by Ikedichi.
 
-pyModelChecks was written alongside pyDHARMa. The classic diagnostics follow
-the conventions of R's `plot.lm()`, `rstandard()`, `rstudent()` and
-`cooks.distance()`, and the variograms those of gstat. Where pyModelChecks
-works with simulation-based residuals, the method is that of the R package
-DHARMa (Hartig, F. *DHARMa: Residual Diagnostics for Hierarchical
-(Multi-Level / Mixed) Regression Models*); please cite DHARMa when you use
-it. pyModelChecks is released under the GNU General Public License v3 or
-later; see `LICENSE`.
+The classic diagnostics follow the conventions of R's `plot.lm()`,
+`rstandard()`, `rstudent()` and `cooks.distance()`, the variograms those of
+gstat, and the variance inflation factors those of `car::vif()`.
+pyModelChecks is released under the GNU General Public License v3 or later;
+see `LICENSE`.
