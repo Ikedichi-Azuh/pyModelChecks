@@ -409,3 +409,40 @@ def test_vif_arrays_plot_and_too_few_terms():
     plt.close("all")
     with pytest.raises(ValueError):
         mc.vif(sm.OLS(x3, sm.add_constant(x1)).fit())
+
+
+def test_numerical_checks_and_glm_tests():
+    import warnings
+
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    rng = np.random.default_rng(11)
+    d = pd.DataFrame({"x": rng.normal(size=100)})
+    d["x2"] = 2 * d.x                                    # exact copy: rank deficient
+    d["y"] = 1 + d.x + rng.normal(size=100)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")              # statsmodels warns about the rank too
+        nc = mc.numerical_checks(smf.ols("y ~ x + x2", d).fit())
+    assert not nc.loc["full_rank", "ok"]
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        mc.model_tests(smf.ols("y ~ x + x2", d).fit())
+    assert any("rank" in str(m.message) for m in w)
+    # separation: y is 1 exactly when x > 0
+    d["yb"] = (d.x > 0).astype(int)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        fit_sep = smf.glm("yb ~ x", d, family=sm.families.Binomial()).fit()
+        assert not mc.numerical_checks(fit_sep).loc["separation", "ok"]
+        assert mc.binary_diagnostics(fit_sep, plot=False).separation
+    # GLMs only get the Ljung-Box test
+    d["c"] = rng.poisson(np.exp(0.5 + 0.3 * d.x))
+    tab = mc.model_tests(smf.glm("c ~ x", d, family=sm.families.Poisson()).fit())
+    assert list(tab.index) == ["Ljung-Box"]
+    with pytest.raises(ValueError):
+        mc.binary_diagnostics(smf.glm("c ~ x", d, family=sm.families.Poisson()).fit())
+    fig = mc.influence_plot(smf.ols("y ~ x", d).fit())
+    assert fig.influence.shape[0] == 100
+    plt.close("all")

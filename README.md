@@ -13,12 +13,21 @@
 * `predictor_plot()`: residuals against each predictor
 * `autocorr_plot()`: ACF, PACF and residual variograms for temporal and
   spatial autocorrelation
-* `vif()`: variance inflation factors (generalized VIF for factors) to
-  check for collinearity
+* `influence_measures()`, `influence_plot()`: DFBETAS, DFFITS and COVRATIO
+  per observation
+* `partial_residual_plot()`, `added_variable_plot()`: is each effect linear,
+  and which observations drive a coefficient
+* `vif()`, `condition_indices()`: collinearity
+* `model_tests()`: Breusch-Pagan, White, Goldfeld-Quandt, RESET,
+  Shapiro-Wilk, Durbin-Watson, Breusch-Godfrey and Ljung-Box in one table;
+  `numerical_checks()` for convergence, rank deficiency and conditioning
+* `binary_diagnostics()`: calibration plot, Hosmer-Lemeshow test, Brier
+  score and separation for logistic and probit models
 
 They work with statsmodels OLS, WLS, GLS, GLSAR, GLMs and discrete
 count/binary models, fitted with formulas or with arrays. The results agree
-with R (`plot(lm)`, `rstudent()`, `acf()`, gstat variograms); see
+with R (`plot(lm)`, `rstudent()`, `influence.measures()`, `acf()`, gstat
+variograms, `lmtest`, `car`); see
 [Checked against R](#checked-against-r).
 
 ## Install
@@ -205,7 +214,34 @@ semivariances and the fitted nugget, sill and range; the figure also keeps
 them in `fig.variogram`. The exponential model's range is the practical
 range (95% of the sill).
 
-## Collinearity: `vif()`
+## Influence: `influence_measures()` and `influence_plot()`
+
+```python
+mc.influence_measures(fit)               # DFBETAS, DFFITS, COVRATIO, Cook's D, hat, influential
+mc.influence_measures(fit, flags=True)   # which of R's rules each observation breaks
+mc.influence_plot(fit)                   # index plots with the usual cut-offs
+```
+
+The same numbers and rules as R's `influence.measures()`, for linear models
+and GLMs: DFBETAS (change in each coefficient when the observation is left
+out, in standard errors), DFFITS (change in its own fitted value) and
+COVRATIO (change in the precision of the estimates).
+
+## Shape of each effect: `partial_residual_plot()` and `added_variable_plot()`
+
+```python
+mc.partial_residual_plot(fit)    # component + residual plots, as car::crPlots()
+mc.added_variable_plot(fit)      # partial regression plots, as car::avPlots()
+```
+
+A partial-residual plot adds a predictor's fitted contribution back to the
+residuals: the dashed line is the straight-line effect the model assumes,
+the red lowess curve what the data show. If they part, the effect is not
+linear. An added-variable plot shows each coefficient as the slope of a
+scatter plot after the other predictors are removed from both axes, so the
+observations that drive it stand out.
+
+## Collinearity: `vif()` and `condition_indices()`
 
 ```python
 mc.vif(fit)               # table: GVIF, Df, GVIF^(1/(2*Df)), one row per term
@@ -220,6 +256,49 @@ coefficients) gets one generalized VIF (Fox & Monette 1992); square its
 `GVIF^(1/(2*Df))` to compare it with ordinary VIFs. Rules of thumb: below 5
 low, 5 to 10 moderate, above 10 high collinearity.
 
+`mc.condition_indices(fit)` gives the condition indices and
+variance-decomposition proportions of Belsley, Kuh & Welsch: an index above
+30 with two or more proportions above 0.5 shows which coefficients are
+entangled, including collinearity with the intercept, which VIFs miss.
+
+## Formal tests: `model_tests()` and `numerical_checks()`
+
+```python
+mc.model_tests(fit, time=df["date"], order_by=df["x"])
+mc.numerical_checks(fit)
+```
+
+`model_tests()` returns one row per test, with statistic, df, p-value and
+whether it is significant, using R's `lmtest` defaults:
+
+| Test | Checks | R |
+|---|---|---|
+| Breusch-Pagan | non-constant variance | `bptest(fit)` |
+| White | non-constant variance (squares, cross products) | `bptest(fit, ~ x * z + I(x^2) + I(z^2))` |
+| Goldfeld-Quandt | variance increasing along `order_by` | `gqtest(fit)` |
+| RESET | wrong functional form | `resettest(fit)` |
+| Shapiro-Wilk | normal residuals | `shapiro.test(resid(fit))` |
+| Durbin-Watson | lag-1 autocorrelation, exact p for n < 100 | `dwtest(fit)` |
+| Breusch-Godfrey | autocorrelation up to `lags` | `bgtest(fit)` |
+| Ljung-Box | autocorrelation up to `lags` | `Box.test(type = "Ljung-Box")` |
+
+For GLMs only Ljung-Box is run, as the others assume normal errors.
+`numerical_checks()` reports convergence, rank deficiency (aliased
+coefficients), the condition number of the scaled design matrix and, for
+binary models, separation; `model_tests()` warns about any of them.
+
+## Binary models: `binary_diagnostics()`
+
+```python
+res = mc.binary_diagnostics(logit_fit)   # prints Brier score, Hosmer-Lemeshow, separation
+res.calibration                          # the binned table behind the plot
+```
+
+A calibration plot (observed share of 1s against the mean fitted
+probability in 10 bins, with 95% intervals), the Hosmer-Lemeshow test on the
+same bins (as `ResourceSelection::hoslem.test`), the Brier score next to the
+score of always predicting the mean, and a check for separation.
+
 ## Checked against R
 
 `tests/test_r_reference.py` compares pyModelChecks with R 4.3 on the same data
@@ -232,6 +311,13 @@ low, 5 to 10 moderate, above 10 high collinearity.
 * `acf()` and `pacf()` of the residuals, to 1e-10.
 * `car::vif()` for `lm` and Poisson `glm`, with and without a factor, to
   1e-6 (`tests/fixtures/make_vif_reference.R`).
+* `lmtest` (`bptest`, `gqtest`, `resettest`, `dwtest`, `bgtest`),
+  `shapiro.test()` and `Box.test()`: identical statistics; p-values to 1e-6
+  (the exact Durbin-Watson p-value uses Imhof's method, lmtest Farebrother's).
+* `influence.measures()` for `lm` and Poisson `glm` (values and the
+  influential flags), `residuals(type = "partial")`, `car::avPlots()`,
+  condition indices from the SVD and the Hosmer-Lemeshow statistic
+  (`tests/fixtures/make_extra_reference.R`).
 * gstat 2.1 `variogram()`: identical pair counts, distances and
   semivariances; `fit.variogram(fit.method = 1)` spherical and exponential
   fits give the same curves within 2%. gstat's exponential range is the

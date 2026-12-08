@@ -2,8 +2,9 @@
 
 R-style diagnostic plots for statsmodels linear models and GLMs, a table of
 flagged observations, residuals against each predictor, and residual
-autocorrelation checks (ACF, PACF and variograms) and variance inflation
-factors for collinearity.
+autocorrelation checks (ACF, PACF and variograms), formal tests of the model
+assumptions, influence measures, partial-residual and added-variable plots,
+collinearity checks and diagnostics for binary models.
 """
 
 from .model_plot import (
@@ -15,11 +16,18 @@ from .model_plot import (
     model_plot,
     residual_variogram,
 )
-from .collinearity import vif
+from .binary import BinaryDiagnostics, binary_diagnostics
+from .collinearity import condition_indices, vif
+from .influence import influence_measures, influence_plot
+from .model_tests import durbin_watson_test, model_tests, numerical_checks
+from .partial_plots import added_variable_plot, partial_residual_plot
 from .predictor_plot import predictor_plot
 
 __all__ = [
-    "ModelDiagnostics", "VariogramResult", "autocorr_plot", "flagged_points",
-    "model_diagnostics", "model_plot", "predictor_plot", "residual_variogram", "vif",
+    "BinaryDiagnostics", "ModelDiagnostics", "VariogramResult", "added_variable_plot",
+    "autocorr_plot", "binary_diagnostics", "condition_indices", "durbin_watson_test",
+    "flagged_points", "influence_measures", "influence_plot", "model_diagnostics",
+    "model_plot", "model_tests", "numerical_checks", "partial_residual_plot",
+    "predictor_plot", "residual_variogram", "vif",
 ]
 __version__ = "0.1.0"

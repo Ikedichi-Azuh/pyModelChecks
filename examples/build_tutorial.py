@@ -142,6 +142,27 @@ dl.loc[fig.flagged.index[:3]]          # the raw data behind the top three
 md(r"""
 `mc.flagged_points(fit, all_rows=True)` returns every observation, and `mc.model_diagnostics(fit)` gives the underlying arrays (leverage, standardized and studentized residuals, Cook's distance).
 
+## 15. Influence: `influence_measures()` and `influence_plot()`
+
+Cook's distance sums up an observation's influence on the whole fit. R's `influence.measures()` breaks it down further, and `mc.influence_measures(fit)` gives the same numbers:
+
+* **DFBETAS** (`dfb_<coefficient>`): how much each coefficient changes, in standard errors, when the observation is left out.
+* **DFFITS** (`dffit`): how much the observation's own fitted value changes when it is left out.
+* **COVRATIO** (`cov_r`): whether the observation makes the estimates more (above 1) or less (below 1) precise.
+
+`influential` is True when any of R's rules holds (|DFBETAS| > 1, large DFFITS, COVRATIO far from 1, Cook's distance or leverage); `flags=True` shows which rule.
+""")
+code(r"""
+infl = mc.influence_measures(lm)
+
+infl[infl.influential].round(3)
+""")
+code(r"""
+mc.influence_plot(lm);
+""")
+md(r"""
+Observation 119 alone moves the slope by more than four standard errors (DFBETAS for x) and breaks every rule; observation 7, with its large residual, mainly shifts its own fitted value and makes the estimates less precise (COVRATIO below 1). The dashed lines in the plot are the usual size-adjusted cut-offs (±2/√n for DFBETAS, ±2√(p/n) for DFFITS, 1 ± 3p/n for COVRATIO).
+
 ## 15. Residuals vs each predictor: `predictor_plot()`
 
 One panel per predictor, with a lowess line. A curve in one panel is the quickest sign of a missing term. Factors and other predictors with at most five distinct values get box plots per level.
@@ -161,6 +182,24 @@ md(r"""
 The U shape in the x panel disappears once the x² term is in the model. Predictors come from the formula, or from the non-constant columns of the design matrix for array fits. Use `X=` to plot against only some predictors, or ones that are not in the model: `mc.predictor_plot(fit, X=df[["x", "z"]])`.
 """)
 md(r"""
+## 16. Shape of each effect: `partial_residual_plot()` and `added_variable_plot()`
+
+`predictor_plot()` shows the residuals, which already have the fitted effect removed. A **partial-residual (component + residual) plot**, as R's `car::crPlots()`, adds the predictor's own fitted contribution back: the blue dashed line is the straight-line effect the model assumes, the red lowess curve is what the data say. Where they part, the effect is not linear.
+""")
+code(r"""
+fit_dq = smf.ols("y ~ x + z + habitat", dq).fit()
+
+mc.partial_residual_plot(fit_dq);
+""")
+md(r"""
+The red curve bends away from the straight line for x (the missing x² term), while z and habitat look fine. An **added-variable plot**, as R's `car::avPlots()`, shows each coefficient as the slope of a scatter plot after removing the other predictors from both the response and that predictor, which makes the observations driving a coefficient easy to spot:
+""")
+code(r"""
+mc.added_variable_plot(lm);
+""")
+md(r"""
+In the straight-line model from above, observation 119 sits far right on its own and pulls the slope of x down.
+
 ## 16. Collinearity: `vif()`
 
 When predictors are strongly correlated, their coefficients get large standard errors and can swing between samples. The variance inflation factor (VIF) says how much each coefficient's variance is inflated by its correlation with the other predictors. A factor or other term with several coefficients gets one generalized VIF (GVIF); the column `GVIF^(1/(2*Df))`, squared, puts it on the VIF scale. Rules of thumb: below 5 is fine, 5 to 10 moderate, above 10 high. The numbers match R's `car::vif`.
@@ -189,6 +228,14 @@ mc.vif(fit_v2)
 """)
 md(r"""
 `vif()` works for linear models and GLMs, fitted with formulas or arrays. It uses the correlations of the coefficient estimates, so GLM weights are taken into account.
+
+**Condition indices** (Belsley, Kuh & Welsch) look at the whole design matrix, intercept included. Each row is one dimension of the data; a condition index above 30 (10 to 30 moderate) with two or more variance proportions above 0.5 shows which coefficients are entangled:
+""")
+code(r"""
+mc.condition_indices(fit_v).round(3)
+""")
+md(r"""
+The last dimension has a condition index of about 47 and holds almost all the variance of the intercept, elevation and temperature: the three move together, because temperature is nearly a straight-line function of elevation.
 
 ## 17. Autocorrelation: `autocorr_plot()`
 
@@ -252,6 +299,63 @@ mc.autocorr_plot(smf.ols("y ~ x", sp).fit(), variogram=True, method="spherical",
 md(r"""
 `mc.residual_variogram(residuals, coords, method, n_perm=99)` returns the binned semivariances, the fitted models and the envelope without plotting.
 
+## 19. Formal tests: `model_tests()` and `numerical_checks()`
+
+The plots show *how* an assumption fails; the tests give a p-value for *whether* it does. `mc.model_tests(fit)` runs the standard tests for a linear model in one table, with R's `lmtest` defaults (and the same numbers):
+
+| Test | Checks |
+|---|---|
+| Breusch-Pagan, White | non-constant variance |
+| Goldfeld-Quandt | variance increasing along `order_by=` |
+| RESET | wrong functional form |
+| Shapiro-Wilk | normal residuals |
+| Durbin-Watson, Breusch-Godfrey, Ljung-Box | autocorrelation, in the order of `time=` |
+
+For GLMs only the Ljung-Box test is run, since the others assume normal errors. Here the time-series model from section 18 and the model with the missing x² term:
+""")
+code(r"""
+mc.model_tests(smf.ols("y ~ x", ts).fit(), time=ts.time).round(4)
+""")
+code(r"""
+mc.model_tests(fit_dq, order_by=dq.x).round(4)
+""")
+md(r"""
+The AR(1) errors show up in Durbin-Watson, Breusch-Godfrey and Ljung-Box; the missing x² term in RESET. With very large samples every test becomes significant for tiny departures, so read them together with the plots.
+
+`mc.numerical_checks(fit)` reports whether the fit converged, whether the design matrix has full rank (otherwise some coefficients are not identified, `NA` in R) and its condition number; `model_tests()` warns about any problem it finds.
+""")
+code(r"""
+mc.numerical_checks(fit_v)
+""")
+md(r"""
+## 20. Binary models: `binary_diagnostics()`
+
+Classic residual plots are hard to read for 0/1 data. `mc.binary_diagnostics(fit)` checks a logistic or probit model another way:
+
+* **Calibration plot**: observations are binned by fitted probability; in a well calibrated model the observed share of 1s in each bin lies on the diagonal.
+* **Hosmer-Lemeshow test** of the same bins (as `ResourceSelection::hoslem.test`, 10 groups).
+* **Brier score**: mean squared error of the probabilities, compared with always predicting the overall share of 1s.
+* **Separation**: fitted probabilities at 0 or 1, where the coefficients run off to infinity.
+
+Here the true effect of x is curved, but the model is a straight line on the logit scale:
+""")
+code(r"""
+rng = np.random.default_rng(116)
+db = pd.DataFrame({"x": rng.normal(size=400)})
+db["y"] = rng.binomial(1, 1 / (1 + np.exp(-(-0.5 + 1.2 * db.x + 0.8 * db.x**2))))
+
+logit_lin = smf.logit("y ~ x", db).fit(disp=0)
+
+mc.binary_diagnostics(logit_lin)
+""")
+code(r"""
+logit_quad = smf.logit("y ~ x + I(x**2)", db).fit(disp=0)
+
+mc.binary_diagnostics(logit_quad)
+""")
+md(r"""
+The straight-line model misses the curve: the lowest bin sits above the diagonal, the middle bins below it, and Hosmer-Lemeshow is clearly significant; with the x² term the points follow the diagonal and the Brier score drops.
+
 # Cheat sheet
 
 | Question | Function |
@@ -261,6 +365,12 @@ md(r"""
 | The numbers behind the plots | `mc.model_diagnostics(fit)` |
 | Residuals vs each predictor | `mc.predictor_plot(fit)` |
 | Are predictors too correlated? | `mc.vif(fit, plot=True)` |
+| Which coefficients are entangled? | `mc.condition_indices(fit)` |
+| Which observations change the estimates? | `mc.influence_measures(fit)`, `mc.influence_plot(fit)` |
+| Is an effect linear? | `mc.partial_residual_plot(fit)`, `mc.added_variable_plot(fit)` |
+| Formal tests of the assumptions | `mc.model_tests(fit, time=..., order_by=...)` |
+| Did the fit converge, is it well conditioned? | `mc.numerical_checks(fit)` |
+| Logistic / probit models | `mc.binary_diagnostics(fit)` |
 | Temporal autocorrelation | `mc.autocorr_plot(fit, time=...)` |
 | Spatial autocorrelation | `mc.autocorr_plot(fit, variogram=True, coords=...)` |
 | Variogram numbers without a plot | `mc.residual_variogram(residuals, coords, method)` |

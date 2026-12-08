@@ -109,3 +109,37 @@ def _plot_vif(table, ax=None):
     ax.set_title("Collinearity: green < 5, amber 5-10, red > 10", fontsize=10)
     _style(ax)
     return ax
+
+
+def condition_indices(fit):
+    """Condition indices and variance-decomposition proportions (Belsley,
+    Kuh & Welsch 1980), as ``perturb::colldiag()`` or ``olsrr::ols_eigen_cindex()``.
+
+    The design matrix, intercept included, is scaled to unit column length
+    (not centred) and decomposed by SVD. Each row is one dimension:
+
+    * ``condition_index``: largest singular value / this one. Above 30
+      signals strong collinearity (10 to 30 moderate).
+    * one column per coefficient: the share of that coefficient's variance
+      tied to this dimension. A high condition index with two or more
+      proportions above 0.5 shows *which* coefficients are entangled.
+
+    Unlike :func:`vif`, this also catches collinearity with the intercept,
+    e.g. a predictor with a large mean and little spread.
+
+    Returns
+    -------
+    pandas.DataFrame, rows sorted from the smallest to the largest index.
+    """
+    import pandas as pd
+
+    X = np.asarray(fit.model.exog, float)
+    names = [str(c) for c in fit.model.exog_names]
+    Xs = X / np.linalg.norm(X, axis=0)
+    _, sv, vt = np.linalg.svd(Xs, full_matrices=False)
+    phi = (vt.T ** 2) / sv**2                 # coefficient x dimension
+    prop = (phi / phi.sum(axis=1, keepdims=True)).T
+    out = pd.DataFrame(prop, columns=names)
+    out.insert(0, "condition_index", sv[0] / sv)
+    out.index = pd.RangeIndex(1, len(sv) + 1, name="dimension")
+    return out
