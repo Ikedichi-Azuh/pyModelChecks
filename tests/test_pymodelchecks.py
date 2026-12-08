@@ -196,7 +196,9 @@ def test_model_plot_matrix_api_and_equivalences(rng):
     logit_d = sm.Logit(b, X).fit(disp=0)
     logit_glm = sm.GLM(b, X, family=sm.families.Binomial()).fit()
     probit_d = sm.Probit(b, X).fit(disp=0)
-    probit_glm = sm.GLM(b, X, family=sm.families.Binomial(sm.families.links.Probit())).fit()
+    links = sm.families.links
+    probit_link = getattr(links, "Probit", None) or links.probit  # name before statsmodels 0.14
+    probit_glm = sm.GLM(b, X, family=sm.families.Binomial(probit_link())).fit()
 
     # canonical link: matches statsmodels' own influence measures
     inf = pois_glm.get_influence()
@@ -432,11 +434,16 @@ def test_numerical_checks_and_glm_tests():
     assert any("rank" in str(m.message) for m in w)
     # separation: y is 1 exactly when x > 0
     d["yb"] = (d.x > 0).astype(int)
+    from statsmodels.tools.sm_exceptions import PerfectSeparationError
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        fit_sep = smf.glm("yb ~ x", d, family=sm.families.Binomial()).fit()
-        assert not mc.numerical_checks(fit_sep).loc["separation", "ok"]
-        assert mc.binary_diagnostics(fit_sep, plot=False).separation
+        try:
+            fit_sep = smf.glm("yb ~ x", d, family=sm.families.Binomial()).fit()
+        except PerfectSeparationError:
+            fit_sep = None  # statsmodels < 0.14 refuses to fit at all
+        if fit_sep is not None:
+            assert not mc.numerical_checks(fit_sep).loc["separation", "ok"]
+            assert mc.binary_diagnostics(fit_sep, plot=False).separation
     # GLMs only get the Ljung-Box test
     d["c"] = rng.poisson(np.exp(0.5 + 0.3 * d.x))
     tab = mc.model_tests(smf.glm("c ~ x", d, family=sm.families.Poisson()).fit())
