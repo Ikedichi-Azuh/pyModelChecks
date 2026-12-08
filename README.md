@@ -1,6 +1,8 @@
 # pyModelChecks
 
 [![CI](https://github.com/Ikedichi-Azuh/pyModelChecks/actions/workflows/ci.yml/badge.svg)](https://github.com/Ikedichi-Azuh/pyModelChecks/actions/workflows/ci.yml)
+[![License: GPL v3+](https://img.shields.io/badge/license-GPL%20(%E2%89%A5%203)-blue.svg)](LICENSE)
+[![Python ≥ 3.10](https://img.shields.io/badge/python-%E2%89%A5%203.10-blue.svg)](pyproject.toml)
 
 **Classic regression diagnostics for Python, in one call each.**
 
@@ -250,7 +252,7 @@ pytest
 python examples/make_figures.py    # regenerate the README figures
 ```
 
-CI runs the tests on Python 3.10 to 3.13 for every push and pull request.
+CI runs the tests on Linux, macOS and Windows for every push and pull request.
 
 ## Credits and license
 
