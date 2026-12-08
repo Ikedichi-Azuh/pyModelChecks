@@ -7,7 +7,7 @@ name = "pyModelChecks"
 version = "0.1.0"
 description = "Classic regression diagnostics for Python: R-style model plots, flagged observations, residuals vs predictors, ACF/PACF and variograms"
 readme = "README.md"
-maintainers = [{ name = "Iyke" }]
+maintainers = [{ name = "Ikedichi" }]
 requires-python = ">=3.10"
 license = "GPL-3.0-or-later"
 license-files = ["LICENSE"]

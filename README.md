@@ -254,7 +254,7 @@ CI runs the tests on Python 3.10 to 3.13 for every push and pull request.
 
 ## Credits and license
 
-pyModelChecks is maintained by Iyke.
+pyModelChecks is maintained by Ikedichi.
 
 pyModelChecks was written alongside pyDHARMa. The classic diagnostics follow
 the conventions of R's `plot.lm()`, `rstandard()`, `rstudent()` and
