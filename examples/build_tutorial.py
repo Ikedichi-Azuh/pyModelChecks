@@ -28,7 +28,7 @@ This notebook walks through everything pyModelChecks does, with worked examples:
 * `predictor_plot()`: residuals against each predictor
 * `autocorr_plot()`: ACF, PACF and variograms for temporal and spatial autocorrelation
 
-These are classic diagnostics: they use the usual residuals of the fitted model, and nothing is simulated. They work for OLS, WLS, GLS, GLSAR, GLMs and the discrete count/binary models, fitted with formulas or with arrays. For simulation-based (DHARMa) residuals, see the pyDHARMa tutorial; `predictor_plot()` and `autocorr_plot()` also accept those, and a few cells below use them.
+These are classic diagnostics: they use the usual residuals of the fitted model, and nothing is simulated. They work for OLS, WLS, GLS, GLSAR, GLMs and the discrete count/binary models, fitted with formulas or with arrays.
 
 At the end there is a cheat sheet.
 """)
@@ -37,7 +37,6 @@ md(r"""
 
 ```python
 %pip install pymodelchecks-0.1.0-py3-none-any.whl
-%pip install pydharma-0.1.0-py3-none-any.whl     # for the cells that use DHARMa residuals
 ```
 """)
 code(r"""
@@ -49,11 +48,10 @@ import matplotlib.pyplot as plt
 from scipy.spatial.distance import cdist
 
 import pymodelchecks as mc
-import pydharma as dh          # only needed for the DHARMa-residual examples
 
-print("pyModelChecks", mc.__version__, "| pyDHARMa", dh.__version__)
+print("pyModelChecks", mc.__version__)
 # Reproducibility: every cell that draws random numbers starts with its own
-# seeded generator, and every call that simulates or permutes gets seed=.
+# seeded generator, and every call that permutes gets seed=.
 """)
 
 md(r"""
@@ -123,7 +121,7 @@ np.allclose(mc.model_diagnostics(fit_od).cooks_distance,
             mc.model_diagnostics(fit_od_arr).cooks_distance)
 """)
 md(r"""
-For count and binary data the simulation-based residuals of pyDHARMa are usually easier to read: these classic residuals have uneven spread by nature.
+For count and binary data these classic residuals are harder to read, because their spread is uneven by nature.
 
 ## 14. Flagged observations: `flagged_points()`
 
@@ -160,18 +158,9 @@ code(r"""
 mc.predictor_plot(smf.ols("y ~ x + I(x**2) + z + habitat", dq).fit(), title="x² term included");
 """)
 md(r"""
-The U shape in the x panel disappears once the x² term is in the model. Predictors come from the formula, or from the non-constant columns of the design matrix for array fits. `predictor_plot()` also takes a DHARMa result from pyDHARMa, which works for any model; then the y-axis is the scaled residual with dashed lines at 0.25, 0.5 and 0.75. Here a Poisson GLM misses a quadratic effect:
-""")
-code(r"""
-rng = np.random.default_rng(114)
-dp = pd.DataFrame({"x": rng.uniform(-1, 1, 400)})
-dp["count"] = rng.poisson(np.exp(0.5 + 0.5 * dp.x + dp.x**2))
-res_q = dh.simulate_residuals(smf.glm("count ~ x", dp, family=sm.families.Poisson()).fit(), seed=1)
-mc.predictor_plot(res_q, title="Poisson GLM with a missing quadratic term, DHARMa residuals");
+The U shape in the x panel disappears once the x² term is in the model. Predictors come from the formula, or from the non-constant columns of the design matrix for array fits. Use `X=` to plot against only some predictors, or ones that are not in the model: `mc.predictor_plot(fit, X=df[["x", "z"]])`.
 """)
 md(r"""
-Use `X=` to pass the predictors yourself, for pyGAM or external simulations: `mc.predictor_plot(res, X=df[["x", "z"]])`.
-
 ## 16. Collinearity: `vif()`
 
 When predictors are strongly correlated, their coefficients get large standard errors and can swing between samples. The variance inflation factor (VIF) says how much each coefficient's variance is inflated by its correlation with the other predictors. A factor or other term with several coefficients gets one generalized VIF (GVIF); the column `GVIF^(1/(2*Df))`, squared, puts it on the VIF scale. Rules of thumb: below 5 is fine, 5 to 10 moderate, above 10 high. The numbers match R's `car::vif`.
@@ -261,19 +250,6 @@ mc.autocorr_plot(smf.ols("y ~ x", sp).fit(), variogram=True, method="spherical",
                  coords=(sp["lon"], sp["lat"]), seed=1, title="Spherical model only");
 """)
 md(r"""
-### DHARMa residuals in `autocorr_plot()`
-
-Pass a DHARMa result from pyDHARMa to check autocorrelation for any model, here a Poisson GLM with a spatially correlated effect. The scaled residuals are mapped to the normal scale first.
-""")
-code(r"""
-rng = np.random.default_rng(121)
-z_c = np.linalg.cholesky(np.exp(-cdist(xy, xy) / 1.5) + 1e-8 * np.eye(m)) @ rng.normal(size=m)
-sp["count"] = rng.poisson(np.exp(0.5 + 0.5 * sp.x + 0.6 * z_c))
-res_sp = dh.simulate_residuals(smf.glm("count ~ x", sp, family=sm.families.Poisson()).fit(), seed=1)
-mc.autocorr_plot(res_sp, variogram=True, method="exponential",
-                 coords=sp[["lon", "lat"]], seed=1);
-""")
-md(r"""
 `mc.residual_variogram(residuals, coords, method, n_perm=99)` returns the binned semivariances, the fitted models and the envelope without plotting.
 
 # Cheat sheet
@@ -283,7 +259,7 @@ md(r"""
 | Classic R-style plots for lm / glm | `mc.model_plot(fit)` |
 | Which rows are unusual? | `fig.flagged` or `mc.flagged_points(fit)` |
 | The numbers behind the plots | `mc.model_diagnostics(fit)` |
-| Residuals vs each predictor | `mc.predictor_plot(fit)` (or a pyDHARMa result) |
+| Residuals vs each predictor | `mc.predictor_plot(fit)` |
 | Are predictors too correlated? | `mc.vif(fit, plot=True)` |
 | Temporal autocorrelation | `mc.autocorr_plot(fit, time=...)` |
 | Spatial autocorrelation | `mc.autocorr_plot(fit, variogram=True, coords=...)` |

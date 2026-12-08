@@ -1,8 +1,7 @@
 """Classic 2x3 regression diagnostics, plus residual autocorrelation plots, like R's ``plot()`` for lm/glm fits.
 
-These are classic, non-simulated diagnostics: they use the usual
-deviance/Pearson residuals and leverage from the fitted model. For
-simulation-based residuals see pyDHARMa.
+These are classic diagnostics: they use the usual deviance/Pearson
+residuals and leverage from the fitted model.
 """
 
 from __future__ import annotations
@@ -13,7 +12,7 @@ from dataclasses import dataclass
 import numpy as np
 from scipy import stats
 
-from ._style import ALERT, CURVE_OK, INK, INK_2, POINT, _is_dharma, _style
+from ._style import ALERT, CURVE_OK, INK, INK_2, POINT, _style
 
 _LINEAR = {"OLS", "WLS"}
 _DISCRETE = {"Poisson", "Logit", "Probit"}
@@ -255,8 +254,7 @@ def model_diagnostics(fit) -> ModelDiagnostics:
     raise NotImplementedError(
         f"model_plot() supports OLS, WLS, GLS, GLSAR, GLM and discrete "
         f"count/binary models; "
-        f"got {name}. For mixed models, GAMs and other models use the "
-        "simulation-based residuals of pyDHARMa."
+        f"got {name}."
     )
 
 
@@ -711,12 +709,7 @@ def _model_title(fit):
 
 
 def _autocorr_residuals(fit, normalise=True):
-    """Residuals for the ACF / variogram: classic or DHARMa (normal scale)."""
-    if _is_dharma(fit):
-        u = np.asarray(fit.scaled_residuals, float)
-        eps = 0.5 / max(int(fit.n_sim), 1)
-        return (stats.norm.ppf(np.clip(u, eps, 1 - eps)),
-                "DHARMa residuals (normal scale)")
+    """Residuals of the fitted model for the ACF / variogram."""
     d = model_diagnostics(fit)
     if d.acf_residuals is not None:
         if normalise:
@@ -727,10 +720,6 @@ def _autocorr_residuals(fit, normalise=True):
 
 
 def _fit_title(fit):
-    if _is_dharma(fit):
-        if getattr(fit, "model", None) is not None and hasattr(fit.model, "model"):
-            return _model_title(fit.model) + ", DHARMa residuals"
-        return "DHARMa residuals"
     return _model_title(fit)
 
 
@@ -757,11 +746,7 @@ def autocorr_plot(fit, time=None, nlags=None, normalise: bool = True,
 
     Parameters
     ----------
-    fit : fitted statsmodels OLS, WLS, GLS, GLSAR, GLM or discrete model,
-        or a DHARMa result from pyDHARMa's ``simulate_residuals`` /
-        ``create_dharma``. A DHARMa result works for any model,
-        including mixed models and GAMs: its scaled residuals are mapped to
-        the normal scale (``norm.ppf``) before the ACF and variogram.
+    fit : fitted statsmodels OLS, WLS, GLS, GLSAR, GLM or discrete model.
     time : array-like, optional
         Time stamp of each observation; residuals are sorted by it.
     nlags : int, optional
@@ -843,7 +828,7 @@ def autocorr_plot(fit, time=None, nlags=None, normalise: bool = True,
         if kind in ("acf", "pacf"):
             _plot_acf(ax, r, nl, kind == "pacf", POINT)
             ax.set_title(("Partial ACF" if kind == "pacf" else "ACF")
-                         + f" of {label if label.startswith('DHARMa') else label.lower()}",
+                         + f" of {label.lower()}",
                          fontsize=11)
         else:
             _plot_variogram(ax, vg, kind, dict(s=22, color=POINT, zorder=2))

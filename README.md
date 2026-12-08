@@ -21,10 +21,6 @@ count/binary models, fitted with formulas or with arrays. The results agree
 with R (`plot(lm)`, `rstudent()`, `acf()`, gstat variograms); see
 [Checked against R](#checked-against-r).
 
-`predictor_plot()` and `autocorr_plot()` also accept simulation-based
-residuals from [pyDHARMa](https://github.com/Ikedichi-Azuh/pyDHARMa), so
-they work for mixed models, GAMs and other models too.
-
 ## Install
 
 ```bash
@@ -32,8 +28,6 @@ pip install git+https://github.com/Ikedichi-Azuh/pyModelChecks.git
 # or, from a wheel file:
 pip install pymodelchecks-0.1.0-py3-none-any.whl
 ```
-
-For the simulation-based residuals, also install pyDHARMa.
 
 ```python
 import statsmodels.formula.api as smf
@@ -48,8 +42,8 @@ mc.autocorr_plot(fit, time=df["date"])
 
 ## Classic R-style diagnostics: `model_plot()`
 
-For linear models and GLMs, `mc.model_plot(fit)` draws classic,
-non-simulated diagnostics straight from the fitted model, in the spirit of
+For linear models and GLMs, `mc.model_plot(fit)` draws classic
+diagnostics straight from the fitted model, in the spirit of
 R's `plot()` for `lm` and `glm` fits. The figure has six panels in a 2×3
 grid. Autocorrelation checks live in their own function,
 [`autocorr_plot()`](#autocorrelation-checks-autocorr_plot).
@@ -110,10 +104,8 @@ arrays.
 and Probit fits, whether you fit them with formulas (`smf.glm("y ~ x", df)`)
 or with arrays (`sm.GLM(y, X)`, `sm.Logit(y, X)`). Leverage uses the IRLS
 working weights, as R's `hatvalues()` does. `mc.model_diagnostics(fit)` returns the underlying numbers. For
-mixed models, GAMs and other model types, use simulation-based residuals
-from [pyDHARMa](https://github.com/Ikedichi-Azuh/pyDHARMa). They are also
-the better check for count and binary data, where these classic residual
-plots are hard to read.
+count and binary data these classic residual plots are harder to read,
+because the spread of the residuals is uneven by nature.
 
 ### Flagged observations
 
@@ -146,19 +138,16 @@ plots per level.
 ```python
 fit = smf.ols("y ~ x + z + C(g)", df).fit()
 mc.predictor_plot(fit)                  # standardized residuals vs x, z and g
-mc.predictor_plot(dh.simulate_residuals(fit))   # pyDHARMa residuals, any model
-mc.predictor_plot(res, X=df[["x", "z"]])        # pyGAM or external simulations
+mc.predictor_plot(fit, X=df[["x"]])     # only the predictors you pass
 ```
 
 The predictors come from the formula, or from the non-constant columns of
-the design matrix for array fits. With a pyDHARMa result the y-axis is the
-scaled residual (0 to 1) with dashed lines at 0.25, 0.5 and 0.75, which
-works for mixed models, GAMs and count data too.
+the design matrix for array fits, or from `X=`.
 
 ## Autocorrelation checks: `autocorr_plot()`
 
 `mc.autocorr_plot(fit)` checks the residuals of the same models for
-temporal and spatial autocorrelation, without simulation. Keep it for data
+temporal and spatial autocorrelation. Keep it for data
 with a time or space structure.
 
 1. ACF and 2. PACF of the residuals, side by side (the default). The
@@ -174,12 +163,6 @@ with a time or space structure.
    spatial autocorrelation the points scatter around the dashed
    residual-variance line; a curve that rises and then levels off at the
    sill shows autocorrelation up to the range.
-
-`autocorr_plot()` also takes a DHARMa result from pyDHARMa (`import pydharma as dh`), e.g.
-`mc.autocorr_plot(dh.simulate_residuals(fit), time=..., variogram=True, coords=...)`.
-That makes the ACF and variogram usable for mixed models, GAMs and other
-models where classic residuals don't make sense. The scaled residuals are
-mapped to the normal scale first.
 
 The variogram has a grey permutation envelope by default
 (`envelope=True`, `n_perm=99`): the residuals are shuffled over the

@@ -17,8 +17,3 @@ def _style(ax):
     ax.yaxis.label.set_color(INK_2)
     ax.title.set_color(INK)
 
-
-def _is_dharma(obj) -> bool:
-    """True for a DHARMa result (pyDHARMa's DHARMaResult or anything shaped
-    like it): it has scaled residuals and a matrix of simulations."""
-    return hasattr(obj, "scaled_residuals") and hasattr(obj, "simulated_response")

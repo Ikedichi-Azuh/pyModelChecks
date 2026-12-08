@@ -40,8 +40,6 @@ Issues = "https://github.com/Ikedichi-Azuh/pyModelChecks/issues"
 Changelog = "https://github.com/Ikedichi-Azuh/pyModelChecks/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
-# simulation-based residuals for predictor_plot() / autocorr_plot():
-# install pyDHARMa separately (pip install pyDHARMa, or from its repository)
 test = ["pytest>=7"]
 examples = ["jupyter"]
 

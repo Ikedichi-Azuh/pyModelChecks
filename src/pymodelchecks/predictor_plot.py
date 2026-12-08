@@ -7,7 +7,7 @@ import warnings
 
 import numpy as np
 
-from ._style import CURVE_OK, INK, POINT, _is_dharma, _style
+from ._style import INK, POINT, _style
 
 _MAX_LEVELS = 5  # numeric columns with this many distinct values or fewer are categorical
 
@@ -56,11 +56,8 @@ def _predictor_frame(fit, X=None):
 def _residuals(fit):
     from .model_plot import model_diagnostics
 
-    if _is_dharma(fit):
-        return (np.asarray(fit.scaled_residuals, float), "Scaled residuals",
-                True, getattr(fit, "model", None))
     d = model_diagnostics(fit)
-    return np.asarray(d.std_residuals, float), d.std_label, False, fit
+    return np.asarray(d.std_residuals, float), d.std_label
 
 
 def predictor_plot(fit, X=None, ncols: int = 3, figsize=None, title=None,
@@ -74,17 +71,13 @@ def predictor_plot(fit, X=None, ncols: int = 3, figsize=None, title=None,
 
     Parameters
     ----------
-    fit : a fitted statsmodels model (standardized residuals, as in
-        :func:`model_plot`) or a DHARMa result from
-        pyDHARMa's ``simulate_residuals`` (scaled residuals in [0, 1], with dashed
-        lines at 0.25, 0.5 and 0.75). The DHARMa route works for any model,
-        including mixed models and GAMs.
+    fit : a fitted statsmodels model; its standardized residuals are
+        plotted, as in :func:`model_plot`.
     X : DataFrame or array, optional
         Predictors to plot against, one row per observation. By default
         they are taken from the model: the variables named on the right of
         the formula, or the non-constant columns of the design matrix for
-        array fits (``sm.OLS(y, X)``). Needed for pyGAM and external
-        simulations.
+        array fits (``sm.OLS(y, X)``).
     ncols : panels per row
     figsize : (width, height), optional. Default 3.6 x 3.0 inches per panel.
     title : str, optional
@@ -99,10 +92,8 @@ def predictor_plot(fit, X=None, ncols: int = 3, figsize=None, title=None,
 
     from .model_plot import _fit_title, _label_top, _lowess
 
-    resid, ylabel, uniform, model_fit = _residuals(fit)
-    if X is None and model_fit is None:
-        raise ValueError("this DHARMa result has no model: pass X=")
-    P = _predictor_frame(model_fit, X)
+    resid, ylabel = _residuals(fit)
+    P = _predictor_frame(fit, X)
     if len(P) != resid.shape[0]:
         raise ValueError(f"X has {len(P)} rows but there are {resid.shape[0]} "
                          "residuals")
@@ -119,19 +110,14 @@ def predictor_plot(fit, X=None, ncols: int = 3, figsize=None, title=None,
     axes = list(axes.ravel())
     ref = dict(color=INK, ls="--", lw=1.2, zorder=1)
     pt = dict(s=16, color=POINT, zorder=2)
-    score = np.abs(resid - 0.5) if uniform else np.abs(resid)
+    score = np.abs(resid)
 
     for ax, col in zip(axes, P.columns):
         v = P[col]
         categorical = (not pd.api.types.is_numeric_dtype(v)
                        or pd.api.types.is_bool_dtype(v)
                        or v.nunique(dropna=True) <= _MAX_LEVELS)
-        if uniform:
-            for yv in (0.25, 0.75):
-                ax.axhline(yv, **{**ref, "color": CURVE_OK})
-            ax.axhline(0.5, **ref)
-        else:
-            ax.axhline(0, **ref)
+        ax.axhline(0, **ref)
         if categorical:
             levels = list(pd.unique(v.dropna()))
             try:
@@ -157,8 +143,6 @@ def predictor_plot(fit, X=None, ncols: int = 3, figsize=None, title=None,
             _lowess(ax, x, resid)
             if id_n:
                 _label_top(ax, x, resid, score, labels, id_n)
-        if uniform:
-            ax.set_ylim(-0.02, 1.02)
         ax.set_xlabel(str(col))
         ax.set_ylabel(ylabel)
         ax.set_title(f"Residuals vs {col}", fontsize=11)

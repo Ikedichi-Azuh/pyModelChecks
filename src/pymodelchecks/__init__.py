@@ -3,8 +3,7 @@
 R-style diagnostic plots for statsmodels linear models and GLMs, a table of
 flagged observations, residuals against each predictor, and residual
 autocorrelation checks (ACF, PACF and variograms) and variance inflation
-factors for collinearity. The functions also accept
-simulation-based residuals from pyDHARMa.
+factors for collinearity.
 """
 
 from .model_plot import (

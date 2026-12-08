@@ -75,7 +75,7 @@ def test_model_plot_runs(rng):
     g = np.repeat(np.arange(20), 5)
     d = pd.DataFrame({"g": g, "x": rng.normal(size=100)})
     d["y"] = d.x + rng.normal(size=20)[g] + rng.normal(size=100)
-    with pytest.raises(NotImplementedError, match="pyDHARMa"):
+    with pytest.raises(NotImplementedError, match="supports"):
         mc.model_plot(smf.mixedlm("y ~ x", d, groups="g").fit())
 
 
@@ -314,7 +314,7 @@ def test_model_plot_variogram():
         mc.autocorr_plot(fit, variogram=True, coords=xy[:10])
 
 
-def test_predictor_plot_formula_matrix_and_dharma():
+def test_predictor_plot_formula_and_matrix():
     import matplotlib.pyplot as plt
 
     rng = np.random.default_rng(4)
@@ -335,13 +335,9 @@ def test_predictor_plot_formula_matrix_and_dharma():
     fig = mc.predictor_plot(sm.OLS(df.y.to_numpy(), X).fit())
     assert sum(a.get_visible() for a in fig.axes) == 2
     plt.close(fig)
-    # DHARMa residuals, explicit X, and a size mismatch
-    dh = pytest.importorskip("pydharma")
-    res = dh.simulate_residuals(fit, seed=1)
-    fig = mc.predictor_plot(res)
-    assert fig.axes[0].get_ylabel() == "Scaled residuals"
-    plt.close(fig)
-    fig = mc.predictor_plot(res, X=df[["x"]])
+    # explicit X, and a size mismatch
+    fig = mc.predictor_plot(fit, X=df[["x"]])
+    assert sum(a.get_visible() for a in fig.axes) == 1
     plt.close(fig)
     with pytest.raises(ValueError):
         mc.predictor_plot(fit, X=df[["x"]].iloc[:10])
@@ -367,7 +363,7 @@ def test_flagged_points_table():
     plt.close(fig)
 
 
-def test_autocorr_plot_dharma_and_envelope():
+def test_autocorr_plot_variogram_envelope():
     import matplotlib.pyplot as plt
     from scipy.spatial.distance import cdist
 
@@ -378,10 +374,7 @@ def test_autocorr_plot_dharma_and_envelope():
     x = rng.normal(size=m)
     cnt = rng.poisson(np.exp(0.5 + 0.5 * x + 0.6 * z))
     fit = sm.GLM(cnt, sm.add_constant(x), family=sm.families.Poisson()).fit()
-    dh = pytest.importorskip("pydharma")
-    res = dh.simulate_residuals(fit, seed=1)
-    fig = mc.autocorr_plot(res, variogram=True, coords=xy, method="exponential")
-    assert "DHARMa residuals" in fig.axes[0].get_title()
+    fig = mc.autocorr_plot(fit, variogram=True, coords=xy, method="exponential")
     vg = fig.variogram
     assert vg.envelope is not None and vg.envelope.shape == (2, vg.distance.size)
     # spatial structure: the first bins lie below the permutation envelope
@@ -396,33 +389,6 @@ def test_autocorr_plot_dharma_and_envelope():
     plt.close(fig)
 
 
-
-class _FakeDharma:
-    """Anything with scaled residuals and simulations counts as DHARMa output."""
-
-    def __init__(self, u, model=None, n_sim=250):
-        self.scaled_residuals = np.asarray(u, float)
-        self.simulated_response = np.zeros((len(u), n_sim))
-        self.n_sim = n_sim
-        self.model = model
-
-
-def test_dharma_like_input_without_pydharma():
-    import matplotlib.pyplot as plt
-
-    rng = np.random.default_rng(5)
-    df = pd.DataFrame({"x": rng.uniform(-2, 2, 150)})
-    df["y"] = 1 + df.x + rng.normal(size=150)
-    fit = smf.ols("y ~ x", df).fit()
-    fake = _FakeDharma(rng.uniform(size=150), model=fit)
-    fig = mc.predictor_plot(fake)
-    assert fig.axes[0].get_ylabel() == "Scaled residuals"
-    plt.close(fig)
-    fig = mc.autocorr_plot(fake)
-    assert "DHARMa residuals" in fig.axes[0].get_title()
-    plt.close(fig)
-    with pytest.raises(ValueError):
-        mc.predictor_plot(_FakeDharma(rng.uniform(size=150)))     # no model, no X
 
 
 def test_vif_arrays_plot_and_too_few_terms():
