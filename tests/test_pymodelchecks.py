@@ -1,0 +1,425 @@
+import matplotlib
+
+matplotlib.use("Agg")
+
+import numpy as np
+import pandas as pd
+import pytest
+import statsmodels.api as sm
+import statsmodels.formula.api as smf
+
+import pymodelchecks as mc
+
+N = 400
+
+
+@pytest.fixture
+def rng():
+    return np.random.default_rng(42)
+
+
+def _x(rng, n=N):
+    x = rng.uniform(-1, 1, n)
+    return x, sm.add_constant(x)
+
+
+# ---------------------------------------------------------------------------
+# model_plot (R-style diagnostics)
+# ---------------------------------------------------------------------------
+
+
+def test_model_diagnostics_ols_matches_formulas(rng):
+    x, X = _x(rng, 120)
+    y = 1 + x + rng.normal(size=120)
+    fit = sm.OLS(y, X).fit()
+    d = mc.model_diagnostics(fit)
+    h = np.diag(X @ np.linalg.inv(X.T @ X) @ X.T)
+    np.testing.assert_allclose(d.leverage, h)
+    s = np.sqrt(fit.scale)
+    np.testing.assert_allclose(d.std_residuals, fit.resid / (s * np.sqrt(1 - h)))
+    cooks = d.std_residuals**2 * h / (2 * (1 - h))
+    np.testing.assert_allclose(d.cooks_distance, cooks)
+
+
+def test_model_diagnostics_glm(rng):
+    x, X = _x(rng, 150)
+    y = rng.poisson(np.exp(0.5 + x))
+    fit = sm.GLM(y, X, family=sm.families.Poisson()).fit()
+    d = mc.model_diagnostics(fit)
+    h = d.leverage
+    np.testing.assert_allclose(d.std_residuals, fit.resid_deviance / np.sqrt(1 - h))
+    np.testing.assert_allclose(d.fitted, np.log(fit.mu))
+    assert d.resid_label == "Deviance residuals"
+
+
+def test_model_plot_runs(rng):
+    import matplotlib.pyplot as plt
+
+    df = pd.DataFrame({"x": rng.uniform(0, 10, 100)}, index=[f"s{i}" for i in range(100)])
+    df["y"] = 1 + 0.5 * df.x + rng.normal(size=100)
+    df["c"] = rng.poisson(np.exp(0.1 * df.x))
+    df["b"] = (df.c > 1).astype(float)
+    fits = [
+        smf.ols("y ~ x", df).fit(),
+        smf.wls("y ~ x", df, weights=np.full(100, 2.0)).fit(),
+        smf.glm("c ~ x", df, family=sm.families.Poisson()).fit(),
+        smf.glm("b ~ x", df, family=sm.families.Binomial()).fit(),
+        smf.poisson("c ~ x", df).fit(disp=0),
+        smf.logit("b ~ x", df).fit(disp=0),
+    ]
+    for f in fits:
+        fig = mc.model_plot(f)
+        assert len(fig.axes) >= 6
+        plt.close(fig)
+    assert mc.model_diagnostics(fits[0]).labels[0] == "s0"
+    g = np.repeat(np.arange(20), 5)
+    d = pd.DataFrame({"g": g, "x": rng.normal(size=100)})
+    d["y"] = d.x + rng.normal(size=20)[g] + rng.normal(size=100)
+    with pytest.raises(NotImplementedError, match="pyDHARMa"):
+        mc.model_plot(smf.mixedlm("y ~ x", d, groups="g").fit())
+
+
+def test_studentized_residuals(rng):
+    x, X = _x(rng, 120)
+    y = 1 + x + rng.normal(size=120)
+    y[4] += 5
+    ols = sm.OLS(y, X).fit()
+    ext = ols.get_influence().resid_studentized_external
+    np.testing.assert_allclose(mc.model_diagnostics(ols).studentized, ext)
+    # Gaussian GLM gives the same studentized residuals as OLS
+    glm = sm.GLM(y, X).fit()
+    np.testing.assert_allclose(mc.model_diagnostics(glm).studentized, ext, rtol=1e-6)
+    # Poisson: Williams' likelihood residuals, dispersion fixed at 1
+    yc = rng.poisson(np.exp(0.5 + x))
+    pf = sm.GLM(yc, X, family=sm.families.Poisson()).fit()
+    d = mc.model_diagnostics(pf)
+    h, dv, pr = d.leverage, pf.resid_deviance, pf.resid_pearson
+    np.testing.assert_allclose(
+        d.studentized, np.sign(dv) * np.sqrt(dv**2 + h * pr**2 / (1 - h)))
+
+
+def test_model_plot_options(rng):
+    import matplotlib.pyplot as plt
+
+    x, X = _x(rng, 80)
+    fit = sm.OLS(1 + x + rng.normal(size=80), X).fit()
+    for q in ("quartiles", "45"):
+        for lt in ("dashed", "solid"):
+            fig = mc.model_plot(fit, qq_line=q, linetype=lt)
+            qq_line = fig.axes[1].lines[0]
+            assert qq_line.get_linestyle() == ("--" if lt == "dashed" else "-")
+            if q == "45":
+                xs, ys = qq_line.get_data()
+                np.testing.assert_allclose(xs, ys)
+            assert "Studentized" in fig.axes[3].get_title()
+            plt.close(fig)
+    with pytest.raises(ValueError):
+        mc.model_plot(fit, qq_line="30")
+    with pytest.raises(ValueError):
+        mc.model_plot(fit, linetype="dotted")
+
+
+def test_model_plot_studentized_panel_limits(rng):
+    import matplotlib.pyplot as plt
+
+    x, X = _x(rng, 100)
+    y = 1 + x + rng.normal(size=100)
+    y[0] += 8  # far outside +-3
+    fit = sm.OLS(y, X).fit()
+    fig = mc.model_plot(fit)
+    ax3 = fig.axes[3]
+    assert ax3.get_ylim() == (-3.0, 3.0)
+    assert list(ax3.get_yticks()) == [-2, -1, 0, 1, 2]
+    for ax in (fig.axes[1], fig.axes[4]):  # Q-Q and leverage: -3..3 labels shown
+        assert list(ax.get_yticks()) == [-3, -2, -1, 0, 1, 2, 3]
+        lo, hi = ax.get_ylim()
+        assert lo < -3 and hi > 3 and hi < 3.5
+    plt.close(fig)
+    fig = mc.model_plot(fit, ylim=None)
+    assert fig.axes[3].get_ylim()[1] >= mc.model_diagnostics(fit).studentized.max()
+    plt.close(fig)
+
+
+def test_model_plot_six_panels(rng):
+    import matplotlib.pyplot as plt
+
+    x, X = _x(rng, 100)
+    y = 100 + 50 * x + rng.normal(scale=20, size=100)
+    ols = sm.OLS(y, X).fit()
+    fig = mc.model_plot(ols)
+    axes = fig.axes
+    titles = [ax.get_title() for ax in axes[:6]]
+    assert titles == ["Residuals vs Fitted", "Q-Q Residuals", "Scale-Location",
+                      "Studentized Residuals vs Fitted Values",
+                      "Residuals vs Leverage", "Cook's Distance"]
+    # plot 1 shows raw residuals on an automatic axis
+    assert axes[0].get_ylim()[1] >= np.abs(ols.resid).max()
+    # Cook's distance bars match the model
+    d = mc.model_diagnostics(ols)
+    segs = axes[5].collections[0].get_segments()
+    np.testing.assert_allclose([s[1][1] for s in segs], d.cooks_distance)
+    plt.close(fig)
+
+
+
+def test_model_plot_cook_panel_limit(rng):
+    import matplotlib.pyplot as plt
+
+    x, X = _x(rng, 60)
+    y = 1 + x + rng.normal(size=60)
+    X[0, 1], y[0] = 8.0, -20.0  # huge Cook's distance
+    fit = sm.OLS(y, X).fit()
+    assert mc.model_diagnostics(fit).cooks_distance.max() > 1
+    fig = mc.model_plot(fit)
+    assert fig.axes[5].get_ylim() == (0.0, 0.4)
+    plt.close(fig)
+    fig = mc.model_plot(fit, cook_ylim=None)
+    assert fig.axes[5].get_ylim()[1] > 1
+    plt.close(fig)
+
+
+def test_model_plot_matrix_api_and_equivalences(rng):
+    """Array (non-formula) API works, and equivalent models agree."""
+    import matplotlib.pyplot as plt
+
+    n = 200
+    x = rng.uniform(-1, 1, n)
+    X = sm.add_constant(x)
+    mu = np.exp(1 + x)
+    c = rng.negative_binomial(2, 2 / (2 + mu)).astype(float)
+    b = rng.binomial(1, 1 / (1 + np.exp(-x))).astype(float)
+
+    pois_glm = sm.GLM(c, X, family=sm.families.Poisson()).fit()
+    pois_d = sm.Poisson(c, X).fit(disp=0)
+    nb_d = sm.NegativeBinomial(c, X).fit(disp=0)
+    nb_glm = sm.GLM(c, X, family=sm.families.NegativeBinomial(alpha=nb_d.params[-1])).fit()
+    logit_d = sm.Logit(b, X).fit(disp=0)
+    logit_glm = sm.GLM(b, X, family=sm.families.Binomial()).fit()
+    probit_d = sm.Probit(b, X).fit(disp=0)
+    probit_glm = sm.GLM(b, X, family=sm.families.Binomial(sm.families.links.Probit())).fit()
+
+    # canonical link: matches statsmodels' own influence measures
+    inf = pois_glm.get_influence()
+    dp = mc.model_diagnostics(pois_glm)
+    np.testing.assert_allclose(dp.leverage, inf.hat_matrix_diag, rtol=1e-6)
+    np.testing.assert_allclose(dp.cooks_distance, inf.cooks_distance[0], rtol=1e-6)
+
+    for a, g in [(pois_d, pois_glm), (nb_d, nb_glm), (logit_d, logit_glm),
+                 (probit_d, probit_glm)]:
+        da, dg = mc.model_diagnostics(a), mc.model_diagnostics(g)
+        for k in ("leverage", "std_pearson", "cooks_distance", "fitted"):
+            np.testing.assert_allclose(getattr(da, k), getattr(dg, k),
+                                       rtol=2e-3, atol=1e-5, err_msg=k)
+        fig = mc.model_plot(a)
+        plt.close(fig)
+    # leverage sums to the number of mean parameters
+    assert mc.model_diagnostics(nb_d).leverage.sum() == pytest.approx(2.0)
+    # numpy inputs: labels are 0..n-1
+    assert list(mc.model_diagnostics(pois_glm).labels[:3]) == [0, 1, 2]
+
+
+def _ar1_series(n=200, phi=0.8, seed=1):
+    rng = np.random.default_rng(seed)
+    x = rng.normal(size=n)
+    e = np.zeros(n)
+    for i in range(1, n):
+        e[i] = phi * e[i - 1] + rng.normal()
+    return x, 1 + 0.5 * x + e
+
+
+def test_model_plot_acf_temporal():
+    import matplotlib.pyplot as plt
+    from statsmodels.tsa.stattools import acf
+
+    x, y = _ar1_series()
+    X = sm.add_constant(x)
+    ols = sm.OLS(y, X).fit()
+    glsar = sm.GLSAR(y, X, 1).iterative_fit(10)
+    r_ols = mc.model_diagnostics(ols).std_residuals
+    r_gls = mc.model_diagnostics(glsar).acf_residuals
+    band = 1.96 / np.sqrt(len(y))
+    assert acf(r_ols, nlags=1)[1] > 0.5          # lm misses the AR(1) error
+    assert abs(acf(r_gls, nlags=1)[1]) < 0.2     # GLSAR whitens it
+    # model_plot stays the classic 2x3 figure
+    fig = mc.model_plot(ols)
+    assert len(fig.axes) == 6
+    plt.close(fig)
+    # autocorr_plot: ACF + PACF side by side
+    fig = mc.autocorr_plot(ols)
+    assert len(fig.axes) == 2 and fig.variogram is None
+    assert fig.axes[0].get_title().startswith("ACF")
+    assert fig.axes[1].get_title().startswith("Partial ACF")
+    plt.close(fig)
+    fig = mc.autocorr_plot(glsar)
+    assert "normalized" in fig.axes[0].get_title()
+    plt.close(fig)
+    fig = mc.autocorr_plot(glsar, normalise=False)   # raw residuals keep the AR(1)
+    assert "raw" in fig.axes[0].get_title()
+    plt.close(fig)
+    raw = mc.model_diagnostics(glsar).residuals
+    assert acf(raw, nlags=1)[1] > 0.5
+    fig = mc.autocorr_plot(ols, time=np.arange(len(y))[::-1], nlags=5)
+    plt.close(fig)
+    with pytest.raises(ValueError):
+        mc.autocorr_plot(ols, time=np.arange(3))
+    assert band > 0
+
+
+def test_gls_identity_matches_ols():
+    x, y = _ar1_series(n=80, phi=0.0, seed=3)
+    X = sm.add_constant(x)
+    a = mc.model_diagnostics(sm.OLS(y, X).fit())
+    b = mc.model_diagnostics(sm.GLS(y, X).fit())
+    for k in ("leverage", "std_residuals", "cooks_distance", "studentized"):
+        np.testing.assert_allclose(getattr(a, k), getattr(b, k), rtol=1e-8)
+
+
+def test_model_plot_variogram():
+    import matplotlib.pyplot as plt
+    from scipy.spatial.distance import cdist
+
+    rng = np.random.default_rng(2)
+    m = 250
+    xy = rng.uniform(0, 10, size=(m, 2))
+    C = np.exp(-cdist(xy, xy) / 2)
+    z = np.linalg.cholesky(C + 1e-8 * np.eye(m)) @ rng.normal(size=m)
+    x = rng.normal(size=m)
+    y = 1 + x + z + 0.3 * rng.normal(size=m)
+    fit = sm.OLS(y, sm.add_constant(x)).fit()
+
+    vg = mc.residual_variogram(fit.resid, xy)
+    assert set(vg.fits) == {"spherical", "exponential"}
+    # spatially structured: semivariance rises with distance
+    assert vg.semivariance[0] < 0.6 * vg.semivariance[-1]
+    assert 2 < vg.fits["exponential"]["range"] < 15
+    # independent residuals: flat variogram near the variance
+    flat = mc.residual_variogram(rng.normal(size=m), xy, "spherical")
+    assert np.all(np.abs(flat.semivariance / flat.variance - 1) < 0.35)
+
+    fig = mc.autocorr_plot(fit, variogram=True, coords=(xy[:, 0], xy[:, 1]))
+    assert len(fig.axes) == 4                   # ACF, PACF + both models
+    assert set(fig.variogram.fits) == {"spherical", "exponential"}
+    plt.close(fig)
+    fig = mc.autocorr_plot(fit, variogram=True, method="exponential", coords=xy)
+    assert len(fig.axes) == 3
+    assert fig.axes[-1].get_title() == "Variogram (Exponential)"
+    plt.close(fig)
+    with pytest.raises(ValueError):
+        mc.autocorr_plot(fit, method="spherical", coords=xy)   # needs variogram=True
+    with pytest.raises(ValueError):
+        mc.autocorr_plot(fit, variogram=True)                   # needs coords
+    with pytest.raises(ValueError):
+        mc.autocorr_plot(fit, variogram=True, method="gaussian", coords=xy)
+    with pytest.raises(ValueError):
+        mc.autocorr_plot(fit, variogram=True, coords=xy[:10])
+
+
+def test_predictor_plot_formula_matrix_and_dharma():
+    import matplotlib.pyplot as plt
+
+    rng = np.random.default_rng(4)
+    n = 200
+    df = pd.DataFrame({"x": rng.uniform(-2, 2, n), "z": rng.normal(size=n),
+                       "g": rng.choice(list("abc"), n)})
+    df["y"] = 1 + df.x + 0.8 * df.x**2 + 0.5 * df.z + rng.normal(size=n)
+    fit = smf.ols("y ~ x + z + C(g)", df).fit()
+    fig = mc.predictor_plot(fit)
+    titles = [a.get_title() for a in fig.axes if a.get_visible()]
+    assert titles == ["Residuals vs x", "Residuals vs z", "Residuals vs g"]
+    plt.close(fig)
+    # the missing x^2 shows up: residuals are U-shaped in x
+    r = mc.model_diagnostics(fit).std_residuals
+    assert np.corrcoef(df.x**2, r)[0, 1] > 0.5
+    # matrix API: non-constant design columns
+    X = sm.add_constant(df[["x", "z"]].to_numpy())
+    fig = mc.predictor_plot(sm.OLS(df.y.to_numpy(), X).fit())
+    assert sum(a.get_visible() for a in fig.axes) == 2
+    plt.close(fig)
+    # DHARMa residuals, explicit X, and a size mismatch
+    dh = pytest.importorskip("pydharma")
+    res = dh.simulate_residuals(fit, seed=1)
+    fig = mc.predictor_plot(res)
+    assert fig.axes[0].get_ylabel() == "Scaled residuals"
+    plt.close(fig)
+    fig = mc.predictor_plot(res, X=df[["x"]])
+    plt.close(fig)
+    with pytest.raises(ValueError):
+        mc.predictor_plot(fit, X=df[["x"]].iloc[:10])
+
+
+def test_flagged_points_table():
+    rng = np.random.default_rng(3)
+    df = pd.DataFrame({"x": rng.uniform(0, 10, 120)})
+    df["y"] = 1 + 0.5 * df.x + rng.normal(size=120)
+    df.loc[7, "y"] += 6
+    df.loc[119, ["x", "y"]] = [22, 2]
+    fit = smf.ols("y ~ x", df).fit()
+    tab = mc.flagged_points(fit)
+    assert {7, 119} <= set(tab.index)
+    assert tab.loc[7, "large_residual"] and tab.loc[7, "direction"] == "above prediction"
+    assert tab.loc[119, "high_leverage"] and tab.loc[119, "influential"]
+    assert tab.index[0] == 119                       # sorted by Cook's distance
+    full = mc.flagged_points(fit, all_rows=True)
+    assert len(full) == 120
+    fig = mc.model_plot(fit)
+    assert fig.flagged.equals(tab)
+    import matplotlib.pyplot as plt
+    plt.close(fig)
+
+
+def test_autocorr_plot_dharma_and_envelope():
+    import matplotlib.pyplot as plt
+    from scipy.spatial.distance import cdist
+
+    rng = np.random.default_rng(2)
+    m = 200
+    xy = rng.uniform(0, 10, size=(m, 2))
+    z = np.linalg.cholesky(np.exp(-cdist(xy, xy) / 1.5) + 1e-8 * np.eye(m)) @ rng.normal(size=m)
+    x = rng.normal(size=m)
+    cnt = rng.poisson(np.exp(0.5 + 0.5 * x + 0.6 * z))
+    fit = sm.GLM(cnt, sm.add_constant(x), family=sm.families.Poisson()).fit()
+    dh = pytest.importorskip("pydharma")
+    res = dh.simulate_residuals(fit, seed=1)
+    fig = mc.autocorr_plot(res, variogram=True, coords=xy, method="exponential")
+    assert "DHARMa residuals" in fig.axes[0].get_title()
+    vg = fig.variogram
+    assert vg.envelope is not None and vg.envelope.shape == (2, vg.distance.size)
+    # spatial structure: the first bins lie below the permutation envelope
+    assert np.any(vg.semivariance[:3] < vg.envelope[0, :3])
+    plt.close(fig)
+    # independent residuals stay mostly inside the envelope
+    flat = mc.residual_variogram(rng.normal(size=m), xy, "spherical", n_perm=99)
+    inside = (flat.semivariance >= flat.envelope[0]) & (flat.semivariance <= flat.envelope[1])
+    assert inside.mean() > 0.75
+    fig = mc.autocorr_plot(fit, variogram=True, coords=xy, envelope=False)
+    assert fig.variogram.envelope is None
+    plt.close(fig)
+
+
+
+class _FakeDharma:
+    """Anything with scaled residuals and simulations counts as DHARMa output."""
+
+    def __init__(self, u, model=None, n_sim=250):
+        self.scaled_residuals = np.asarray(u, float)
+        self.simulated_response = np.zeros((len(u), n_sim))
+        self.n_sim = n_sim
+        self.model = model
+
+
+def test_dharma_like_input_without_pydharma():
+    import matplotlib.pyplot as plt
+
+    rng = np.random.default_rng(5)
+    df = pd.DataFrame({"x": rng.uniform(-2, 2, 150)})
+    df["y"] = 1 + df.x + rng.normal(size=150)
+    fit = smf.ols("y ~ x", df).fit()
+    fake = _FakeDharma(rng.uniform(size=150), model=fit)
+    fig = mc.predictor_plot(fake)
+    assert fig.axes[0].get_ylabel() == "Scaled residuals"
+    plt.close(fig)
+    fig = mc.autocorr_plot(fake)
+    assert "DHARMa residuals" in fig.axes[0].get_title()
+    plt.close(fig)
+    with pytest.raises(ValueError):
+        mc.predictor_plot(_FakeDharma(rng.uniform(size=150)))     # no model, no X

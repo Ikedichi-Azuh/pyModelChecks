@@ -1,0 +1,897 @@
+"""Classic 2x3 regression diagnostics, plus residual autocorrelation plots, like R's ``plot()`` for lm/glm fits.
+
+These are classic, non-simulated diagnostics: they use the usual
+deviance/Pearson residuals and leverage from the fitted model. For
+simulation-based residuals see pyDHARMa.
+"""
+
+from __future__ import annotations
+
+import warnings
+from dataclasses import dataclass
+
+import numpy as np
+from scipy import stats
+
+from ._style import ALERT, CURVE_OK, INK, INK_2, POINT, _is_dharma, _style
+
+_LINEAR = {"OLS", "WLS"}
+_DISCRETE = {"Poisson", "Logit", "Probit"}
+
+
+@dataclass
+class ModelDiagnostics:
+    """Quantities shown by :func:`model_plot`."""
+
+    fitted: np.ndarray          # x-axis: fitted values / linear predictor
+    residuals: np.ndarray       # raw (lm) or deviance/Pearson (glm) residuals
+    std_residuals: np.ndarray   # standardized residuals (Q-Q)
+    std_pearson: np.ndarray     # standardized Pearson residuals (leverage plot)
+    leverage: np.ndarray        # hat values
+    cooks_distance: np.ndarray
+    n_params: int
+    labels: np.ndarray
+    fitted_label: str
+    resid_label: str
+    std_label: str
+    studentized: np.ndarray = None  # externally studentized residuals
+    scale: float = 1.0              # dispersion / residual variance
+    unit_scale: bool = True         # residuals already on a unit scale
+    acf_residuals: np.ndarray = None  # residuals for ACF/PACF/variogram
+    acf_label: str = "Standardized residuals"
+
+
+def _row_labels(fit, n):
+    labels = getattr(getattr(fit.model, "data", None), "row_labels", None)
+    if labels is None or len(labels) != n:
+        return np.arange(n)
+    return np.asarray(labels)
+
+
+def _working_weights(fit, name, is_glm) -> np.ndarray:
+    """IRLS working weights 1 / (V(mu) g'(mu)^2), times prior weights."""
+    model = fit.model
+    if is_glm:
+        mu = np.asarray(fit.mu, float)
+        w = np.asarray(model.family.weights(mu), float)
+        n = w.shape[0]
+        for attr in ("var_weights", "freq_weights"):
+            pw = getattr(model, attr, None)
+            if pw is not None:
+                w = w * np.broadcast_to(np.asarray(pw, float), (n,))
+        return w
+    mu = np.asarray(fit.predict(), float)
+    if name == "Poisson":
+        return mu
+    if name == "Logit":
+        return mu * (1 - mu)
+    if name == "Probit":
+        eta = np.asarray(fit.fittedvalues, float)
+        return stats.norm.pdf(eta) ** 2 / np.clip(mu * (1 - mu), 1e-300, None)
+    raise NotImplementedError(f"no working weights for {name}")
+
+
+def _nb_diagnostics(fit) -> ModelDiagnostics:
+    """Leverage, residuals and Cook's distance for discrete NB models.
+
+    statsmodels cannot compute influence for these models, so we use the
+    equivalent GLM quantities at the fitted dispersion: IRLS weights
+    W = mu^2 / Var(y) with Var(y) = mu + alpha * mu^power (log link).
+    """
+    model = fit.model
+    name = type(model).__name__
+    params = np.asarray(fit.params, float)
+    alpha = float(params[-1])
+    beta = params[:-1]
+    if name == "NegativeBinomial":
+        power = {"nb2": 2.0, "nb1": 1.0, "geometric": 2.0}[model.loglike_method]
+        if model.loglike_method == "geometric":
+            alpha = 1.0
+    else:
+        power = float(model.parameterization)
+    X = np.asarray(model.exog, float)
+    y = np.asarray(model.endog, float)
+    mu = np.asarray(fit.predict(), float)
+    var = mu + alpha * mu**power
+    w = mu**2 / var
+    Q, _ = np.linalg.qr(X * np.sqrt(w)[:, None])
+    h = np.sum(Q**2, axis=1)
+    one_minus_h = np.clip(1.0 - h, 1e-12, None)
+    pear = (y - mu) / np.sqrt(var)
+    if power == 2.0:
+        with np.errstate(divide="ignore", invalid="ignore"):
+            t1 = np.where(y > 0, y * np.log(y / mu), 0.0)
+            t2 = (y + 1 / alpha) * np.log((1 + alpha * y) / (1 + alpha * mu))
+        dev = np.sign(y - mu) * np.sqrt(np.clip(2 * (t1 - t2), 0, None))
+        resid, resid_label = dev, "Deviance residuals"
+    else:
+        resid, resid_label = pear, "Pearson residuals"
+    p = beta.shape[0]
+    std = resid / np.sqrt(one_minus_h)
+    std_p = pear / np.sqrt(one_minus_h)
+    cooks = std_p**2 * h / (p * one_minus_h)
+    stud = np.sign(resid) * np.sqrt(resid**2 + h * pear**2 / one_minus_h)
+    std_label = ("Std. deviance resid." if resid_label.startswith("Deviance")
+                 else "Std. Pearson resid.")
+    return ModelDiagnostics(
+        X @ beta + np.log(mu / np.exp(X @ beta)), resid, std, std_p, h, cooks,
+        p, _row_labels(fit, h.shape[0]), "Predicted values (linear predictor)",
+        resid_label, std_label, stud, 1.0, True,
+    )
+
+
+def _linear_core(resid_w, Xw, scale):
+    """Leverage, standardized/studentized residuals, Cook's for (whitened) LM."""
+    Q, _ = np.linalg.qr(Xw)
+    h = np.sum(Q**2, axis=1)
+    p = int(np.linalg.matrix_rank(Xw))
+    one_minus_h = np.clip(1 - h, 1e-12, None)
+    std = resid_w / np.sqrt(scale * one_minus_h)
+    cooks = std**2 * h / (p * one_minus_h)
+    n = resid_w.shape[0]
+    stud = std * np.sqrt((n - p - 1) / np.clip(n - p - std**2, 1e-12, None))
+    return h, p, std, cooks, stud
+
+
+def _gls_diagnostics(fit) -> ModelDiagnostics:
+    """GLS / GLSAR: diagnostics on the whitened (decorrelated) scale.
+
+    With error covariance scale * S and S = L L', the normalized residuals
+    L^-1 e / sigma are independent under the model (R's
+    ``resid(gls, type = "normalized")``). Leverage and Cook's distance use
+    the whitened design L^-1 X. Plot 1 still shows the raw residuals.
+    """
+    from scipy.linalg import solve_triangular
+
+    from ._gls import _gls_covariance
+
+    model = fit.model
+    scale = float(fit.scale)
+    S = _gls_covariance(fit) / scale
+    L = np.linalg.cholesky(S)
+    X = np.asarray(model.exog, float)
+    fitted = X @ np.asarray(fit.params, float)
+    resid = np.asarray(model.endog, float) - fitted
+    Xw = solve_triangular(L, X, lower=True)
+    rw = solve_triangular(L, resid, lower=True)
+    h, p, std, cooks, stud = _linear_core(rw, Xw, scale)
+    return ModelDiagnostics(
+        fitted, resid, std, std, h, cooks, p, _row_labels(fit, h.shape[0]),
+        "Fitted values", "Residuals", "Std. normalized residuals", stud, scale,
+        False, rw / np.sqrt(scale), "Normalized residuals",
+    )
+
+
+def model_diagnostics(fit) -> ModelDiagnostics:
+    """Compute residuals, leverage and Cook's distances for a fitted model.
+
+    Supports statsmodels OLS, WLS, GLS, GLSAR, GLM (all families) and the
+    discrete models Poisson, NegativeBinomial(P), Logit and Probit.
+    """
+    model = getattr(fit, "model", None)
+    name = type(model).__name__
+    if name in {"GLS", "GLSAR"}:
+        return _gls_diagnostics(fit)
+    if name in _LINEAR:
+        resid = np.asarray(fit.resid, float)
+        w = np.broadcast_to(np.asarray(getattr(model, "weights", 1.0), float),
+                            resid.shape)
+        Xw = np.asarray(model.exog, float) * np.sqrt(w)[:, None]
+        Q, _ = np.linalg.qr(Xw)
+        h = np.sum(Q**2, axis=1)
+        p = int(np.linalg.matrix_rank(Xw))
+        rw = resid * np.sqrt(w)
+        std = rw / np.sqrt(float(fit.scale) * np.clip(1 - h, 1e-12, None))
+        cooks = std**2 * h / (p * np.clip(1 - h, 1e-12, None))
+        fitted = np.asarray(fit.fittedvalues, float)
+        n = rw.shape[0]
+        # externally studentized (leave-one-out sigma), like R's rstudent()
+        df = n - p - 1
+        stud = std * np.sqrt(df / np.clip(n - p - std**2, 1e-12, None))
+        return ModelDiagnostics(
+            fitted, rw, std, std, h, cooks, p,
+            _row_labels(fit, h.shape[0]), "Fitted values", "Residuals",
+            "Standardized residuals", stud, float(fit.scale), False,
+        )
+    is_glm = any(c.__name__ == "GLM" for c in type(model).__mro__)
+    if name in {"NegativeBinomial", "NegativeBinomialP"}:
+        return _nb_diagnostics(fit)
+    if is_glm or name in _DISCRETE:
+        # Leverage from the IRLS (expected-information) working weights, as
+        # R's hatvalues() does. statsmodels' influence classes use the
+        # observed information, which differs for non-canonical links
+        # (e.g. Gamma/log, probit).
+        X = np.asarray(model.exog, float)
+        w = _working_weights(fit, name, is_glm)
+        Q, _ = np.linalg.qr(X * np.sqrt(w)[:, None])
+        h = np.sum(Q**2, axis=1)
+        if is_glm:
+            scale = float(fit.scale)
+            dev = np.asarray(fit.resid_deviance, float)
+            pear = np.asarray(fit.resid_pearson, float)
+            fitted = np.asarray(model.family.link(np.asarray(fit.mu)), float)
+            resid, resid_label = dev, "Deviance residuals"
+        else:
+            scale = 1.0
+            pear = np.asarray(fit.resid_pearson, float)
+            dev = getattr(fit, "resid_dev", None)
+            fitted = np.asarray(fit.fittedvalues, float)  # linear predictor
+            if dev is not None:
+                resid, resid_label = np.asarray(dev, float), "Deviance residuals"
+            else:
+                resid, resid_label = pear, "Pearson residuals"
+        one_minus_h = np.clip(1.0 - h, 1e-12, None)
+        std = resid / np.sqrt(scale * one_minus_h)
+        std_p = pear / np.sqrt(scale * one_minus_h)
+        n_par = int(np.linalg.matrix_rank(X))
+        cooks = std_p**2 * h / (n_par * one_minus_h)
+        std_label = ("Std. deviance resid." if resid_label.startswith("Deviance")
+                     else "Std. Pearson resid.")
+        # Studentized residuals as in R's rstudent.glm (Williams' likelihood
+        # residuals): sign(d) * sqrt(d^2 + h * p^2 / (1 - h)), divided by a
+        # leave-one-out dispersion estimate (fixed at 1 for Poisson /
+        # binomial-type models). For a Gaussian GLM this equals the usual
+        # externally studentized residual.
+        p = int(len(fit.params))
+        n = h.shape[0]
+        lik = np.sign(resid) * np.sqrt(resid**2 + h * pear**2 / one_minus_h)
+        fam = getattr(model, "family", None)
+        fixed_scale = (not is_glm) or type(fam).__name__ in {"Poisson", "Binomial"}
+        if fixed_scale:
+            disp_i = np.ones(n)
+        else:
+            # leave-one-out dispersion from the deviance residuals, as R's
+            # lm.influence()$sigma (via weighted.residuals) does for GLMs
+            tot = np.sum(resid**2)
+            disp_i = (tot - resid**2 / one_minus_h) / max(n - p - 1, 1)
+            disp_i = np.clip(disp_i, 1e-12, None)
+        stud = lik / np.sqrt(disp_i)
+        return ModelDiagnostics(
+            fitted, resid, std, std_p, h, cooks, p,
+            _row_labels(fit, h.shape[0]), "Predicted values (linear predictor)",
+            resid_label, std_label, stud, scale,
+            bool(fixed_scale),
+        )
+    raise NotImplementedError(
+        f"model_plot() supports OLS, WLS, GLS, GLSAR, GLM and discrete "
+        f"count/binary models; "
+        f"got {name}. For mixed models, GAMs and other models use the "
+        "simulation-based residuals of pyDHARMa."
+    )
+
+
+def _lowess(ax, x, y):
+    from statsmodels.nonparametric.smoothers_lowess import lowess
+
+    ok = np.isfinite(x) & np.isfinite(y)
+    if ok.sum() < 5:
+        return
+    sm_ = lowess(y[ok], x[ok], frac=2 / 3, it=3, return_sorted=True)
+    ax.plot(sm_[:, 0], sm_[:, 1], color=ALERT, lw=1.8, zorder=3)
+
+
+def _label_top(ax, x, y, score, labels, k):
+    if k <= 0:
+        return
+    idx = np.argsort(-np.abs(score))[:k]
+    for i in idx:
+        ax.annotate(str(labels[i]), (x[i], y[i]), xytext=(4, 2),
+                    textcoords="offset points", fontsize=8, color=INK)
+
+
+def _limited_scatter(ax, x, y, axis_lim, labels, id_n, score, pt):
+    """Scatter with a fixed y-range; points beyond it become edge triangles.
+
+    ``axis_lim`` is the y-axis half-range, or None to show every point.
+    Returns the y-axis half-range used.
+    """
+    x = np.asarray(x, float)
+    y = np.asarray(y, float)
+    score = np.asarray(score, float)
+    if axis_lim is None:
+        ax.scatter(x, y, **pt)
+        _label_top(ax, x, y, score, labels, id_n)
+        return max(3.0, float(np.nanmax(np.abs(y))) * 1.08)
+    inside = np.abs(y) <= axis_lim * 0.97
+    ax.scatter(x[inside], y[inside], **pt)
+    edge = axis_lim * 0.97
+    for sign, marker in ((1, "^"), (-1, "v")):
+        out = (sign * y > edge) & np.isfinite(y)
+        if out.any():
+            ax.scatter(x[out], np.full(out.sum(), sign * edge), marker=marker,
+                       s=40, color=ALERT, zorder=3, clip_on=False)
+            for i in np.flatnonzero(out):
+                ax.annotate(f"{labels[i]} ({y[i]:.1f})", (x[i], sign * edge),
+                            xytext=(5, -10 if sign > 0 else 4),
+                            textcoords="offset points", fontsize=8, color=INK)
+    _label_top(ax, x, y, np.where(inside, score, 0.0), labels, id_n)
+    return float(axis_lim)
+
+
+# --------------------------------------------------------------------------
+# autocorrelation helpers
+# --------------------------------------------------------------------------
+
+_VARIOGRAM_METHODS = ("spherical", "exponential")
+
+
+def _vg_model(method, h, nugget, psill, rng):
+    h = np.asarray(h, float)
+    if method == "spherical":
+        r = np.clip(h / rng, 0.0, 1.0)
+        return nugget + psill * (1.5 * r - 0.5 * r**3)
+    # exponential, parameterised by the practical range (95 % of the sill)
+    return nugget + psill * (1.0 - np.exp(-3.0 * h / rng))
+
+
+@dataclass
+class VariogramResult:
+    """Empirical residual semivariogram with optional fitted models."""
+
+    distance: np.ndarray      # bin centres (mean pair distance per bin)
+    semivariance: np.ndarray  # 0.5 * mean squared difference per bin
+    n_pairs: np.ndarray
+    variance: float           # residual variance (the sill if no autocorrelation)
+    fits: dict                # method -> {"nugget", "partial_sill", "range", "sill"}
+    envelope: np.ndarray = None  # (2, n_bins) permutation band, or None
+
+    def model(self, method, h):
+        f = self.fits[method]
+        return _vg_model(method, h, f["nugget"], f["partial_sill"], f["range"])
+
+
+def residual_variogram(residuals, coords, method=None, n_bins: int = 15,
+                       max_dist=None, max_points: int = 2000, seed=0,
+                       n_perm: int = 0, level: float = 0.95):
+    """Empirical semivariogram of residuals, with fitted variogram models.
+
+    Parameters
+    ----------
+    residuals : array (n,)
+    coords : array (n, 2) or a tuple ``(x, y)`` of spatial coordinates
+    method : {"spherical", "exponential"}, list of them, or None for both
+    n_bins : number of equal-width distance bins
+    max_dist : largest distance considered (default: half the largest
+        pairwise distance)
+    max_points : random subsample size used when n is larger
+    seed : seed of that subsample and of the permutations
+    n_perm : number of permutations for the envelope (0: none). The
+        residuals are shuffled over the locations, which destroys any
+        spatial structure; the band holds the central ``level`` share of
+        the permuted semivariances in each bin. Points outside it are
+        unlikely under "no spatial autocorrelation".
+    level : coverage of the envelope (default 0.95)
+
+    The models (nugget + partial sill, with a range) are fitted by weighted
+    least squares to the binned semivariances, weighting each bin by its
+    number of pairs. For the exponential model the reported range is the
+    practical range (distance at which 95 % of the sill is reached).
+    """
+    from scipy.optimize import least_squares
+    from scipy.spatial.distance import pdist
+
+    r = np.asarray(residuals, float).ravel()
+    xy = _as_coords(coords, r.shape[0])
+    ok = np.isfinite(r) & np.all(np.isfinite(xy), axis=1)
+    r, xy = r[ok], xy[ok]
+    if r.shape[0] > max_points:
+        idx = np.random.default_rng(seed).choice(r.shape[0], max_points,
+                                                 replace=False)
+        r, xy = r[idx], xy[idx]
+    d = pdist(xy)
+    g = 0.5 * pdist(r[:, None], "sqeuclidean")
+    if max_dist is None:
+        max_dist = 0.5 * float(d.max())
+    keep = (d > 0) & (d <= max_dist)
+    d, g = d[keep], g[keep]
+    edges = np.linspace(0.0, max_dist, n_bins + 1)
+    b = np.clip(np.digitize(d, edges) - 1, 0, n_bins - 1)
+    npairs = np.bincount(b, minlength=n_bins)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        dist = np.bincount(b, d, n_bins) / npairs
+        sv = np.bincount(b, g, n_bins) / npairs
+    m = npairs > 0
+    dist, sv, npairs = dist[m], sv[m], npairs[m]
+    var = float(np.var(r, ddof=1))
+    envelope = None
+    if n_perm:
+        rng = np.random.default_rng(seed)
+        perm = np.empty((n_perm, int(m.sum())))
+        for k in range(n_perm):
+            gp = 0.5 * pdist(rng.permutation(r)[:, None], "sqeuclidean")[keep]
+            with np.errstate(invalid="ignore", divide="ignore"):
+                perm[k] = (np.bincount(b, gp, n_bins) / np.bincount(b, minlength=n_bins))[m]
+        a = (1 - level) / 2
+        envelope = np.quantile(perm, [a, 1 - a], axis=0)
+
+    methods = _variogram_methods(method)
+    fits = {}
+    w = np.sqrt(npairs / npairs.sum())
+    for meth in methods:
+        top = max(float(sv.max()), var)
+        x0 = [max(float(sv[0]) * 0.5, 1e-6), max(top - float(sv[0]) * 0.5, 1e-6),
+              max_dist * 0.5]
+
+        def res(theta, meth=meth):
+            return w * (_vg_model(meth, dist, *theta) - sv)
+
+        sol = least_squares(res, x0, bounds=([0, 0, max_dist * 1e-3],
+                                             [np.inf, np.inf, max_dist * 4]))
+        nug, ps, rg = (float(v) for v in sol.x)
+        fits[meth] = {"nugget": nug, "partial_sill": ps, "range": rg,
+                      "sill": nug + ps}
+    return VariogramResult(dist, sv, npairs, var, fits, envelope)
+
+
+def _variogram_methods(method):
+    if method is None:
+        return list(_VARIOGRAM_METHODS)
+    ms = [method] if isinstance(method, str) else list(method)
+    for m in ms:
+        if m not in _VARIOGRAM_METHODS:
+            raise ValueError('method must be "spherical" or "exponential"')
+    return ms
+
+
+def _as_coords(coords, n):
+    if isinstance(coords, (tuple, list)) and len(coords) == 2 and n != 2:
+        xy = np.column_stack([np.asarray(c, float).ravel() for c in coords])
+    else:
+        xy = np.asarray(coords, float)
+        if xy.ndim == 1:
+            xy = xy[:, None]
+    if xy.shape[0] != n:
+        raise ValueError(
+            f"coords has {xy.shape[0]} rows but the model has {n} "
+            "observations (drop rows with missing values first)")
+    return xy
+
+
+def _plot_acf(ax, r, nlags, partial, pt_color):
+    from statsmodels.tsa.stattools import acf as _acf, pacf as _pacf
+
+    n = r.shape[0]
+    if partial:
+        vals = _pacf(r, nlags=nlags, method="ywm")[1:]
+        lags = np.arange(1, nlags + 1)
+    else:
+        vals = _acf(r, nlags=nlags, fft=True)
+        lags = np.arange(0, nlags + 1)
+    band = 1.96 / np.sqrt(n)
+    out = (np.abs(vals) > band) & (lags > 0)
+    ax.vlines(lags[~out], 0, vals[~out], color=pt_color, lw=1.6)
+    ax.vlines(lags[out], 0, vals[out], color=ALERT, lw=1.6)
+    ax.axhline(0, color=INK, lw=0.8, zorder=1)
+    for yv in (-band, band):
+        ax.axhline(yv, color=CURVE_OK, ls="--", lw=1.2, zorder=1)
+    lo = min(-0.25, float(np.min(vals)) - 0.05, -band * 1.3)
+    ax.set_ylim(lo, 1.05 if not partial else max(0.25, float(np.max(vals)) + 0.05,
+                                                  band * 1.3))
+    ax.set_xlim(-0.5 if not partial else 0.5, nlags + 0.5)
+    ax.set_xlabel("Lag")
+    ax.set_ylabel("Partial ACF" if partial else "ACF")
+    return vals
+
+
+def _fmt(v, ref=1.0):
+    return "0" if abs(v) < 1e-4 * max(abs(ref), 1e-12) else f"{v:.3g}"
+
+
+def _plot_variogram(ax, vg, method, pt):
+    if vg.envelope is not None:
+        ax.fill_between(vg.distance, vg.envelope[0], vg.envelope[1],
+                        color=INK_2, alpha=0.18, lw=0, zorder=0,
+                        label="permutation envelope")
+    ax.scatter(vg.distance, vg.semivariance, **pt)
+    hh = np.linspace(0, float(vg.distance.max()) * 1.05, 200)
+    f = vg.fits[method]
+    ax.plot(hh, vg.model(method, hh), color=ALERT, lw=1.6, zorder=3)
+    ax.axhline(vg.variance, color=INK, ls="--", lw=1.2, zorder=1,
+               label=f"residual variance = {vg.variance:.3g}")
+    ax.text(0.97, 0.05,
+            f"nugget = {_fmt(f['nugget'], f['sill'])}\nsill = {f['sill']:.3g}\n"
+            f"range = {f['range']:.3g}",
+            transform=ax.transAxes, ha="right", va="bottom", fontsize=8,
+            color=INK)
+    top = max(float(vg.semivariance.max()), f["sill"], vg.variance,
+              float(vg.envelope.max()) if vg.envelope is not None else 0) * 1.15
+    ax.set_ylim(0, top)
+    ax.set_xlim(0, hh.max())
+    ax.legend(loc="upper left", fontsize=8, frameon=False)
+    ax.set_xlabel("Distance")
+    ax.set_ylabel("Semivariance")
+    ax.set_title(f"Variogram ({method.capitalize()})", fontsize=11)
+
+
+def model_plot(fit, figsize=(13, 7.5), id_n: int = 3, title=None,
+               qq_line: str = "quartiles", linetype: str = "dashed",
+               ylim=3, cook_ylim=0.4):
+    """Classic diagnostic plots for a fitted model in one 2x3 figure.
+
+    For autocorrelation checks (ACF, PACF, variograms) see
+    :func:`autocorr_plot`.
+
+    Panels, as in R's ``plot()`` for ``lm`` / ``glm``:
+
+    Top row:
+
+    1. Residuals vs fitted values: raw model residuals (deviance residuals
+       for GLMs), automatic y-axis, red lowess smoother
+    2. Normal Q-Q plot of the standardized residuals
+    3. Scale-location: sqrt(|standardized residuals|) vs fitted values,
+       red lowess smoother
+
+    Bottom row:
+
+    4. Studentized residuals vs fitted values, with a dashed line at 0 and
+       blue dashed lines at -2 and +2. Values outside -2 and +2 are not
+       outliers; they are observations with unusually large residuals
+       relative to their estimated standard deviation (> +2: observed much
+       higher than predicted; < -2: observed much lower than predicted).
+       The y-axis runs from -3 to 3 (ticks -2 to 2).
+    5. Standardized Pearson residuals vs leverage, with a lowess smoother
+    6. Cook's distance vs observation index (vertical bars) on a 0 to 0.4
+       axis, with a dashed line at the common 4 / n rule of thumb. Bars
+       above 0.4 end in a red triangle labelled with their value.
+
+    For GLMs, the x-axis is the linear predictor and the residuals are
+    deviance residuals, as in R. The ``id_n`` most extreme observations are
+    labelled in each panel (by DataFrame index when the model was fitted
+    from a formula or DataFrame).
+
+    Parameters
+    ----------
+    fit : fitted statsmodels OLS, WLS, GLM or discrete model
+    figsize : (width, height) in inches
+    id_n : int
+        Number of points to label in each panel.
+    title : str, optional
+        Figure title. Defaults to the model type.
+    qq_line : {"quartiles", "45"}
+        Reference line of the Q-Q plot. ``"quartiles"`` (default) goes
+        through the first and third quartiles, like R's ``qqline()``;
+        ``"45"`` is the identity line y = x.
+    linetype : {"dashed", "solid"}
+        Line style of the Q-Q reference line.
+    ylim : float or None
+        Y-axis range of the Q-Q, studentized and leverage panels (default 3). The Q-Q and leverage panels
+        show -ylim..ylim including the end tick labels; the studentized panel
+        shows ticks strictly inside (e.g. -2..2). Points beyond the range are
+        drawn as red triangles on the edge, labelled with their value. None
+        widens the axes to show every point.
+    cook_ylim : float or None
+        Upper y-axis limit of the Cook's distance panel (default 0.4). None
+        widens it to the largest Cook's distance.
+    Returns
+    -------
+    matplotlib Figure. ``fig.flagged`` holds the table from
+    :func:`flagged_points`: observations with |studentized residual| > 2,
+    leverage > 2p/n or Cook's distance > 4/n.
+    """
+    import matplotlib.pyplot as plt
+
+    if qq_line not in ("quartiles", "45"):
+        raise ValueError('qq_line must be "quartiles" or "45"')
+    if linetype not in ("dashed", "solid"):
+        raise ValueError('linetype must be "dashed" or "solid"')
+    d = model_diagnostics(fit)
+    fig, axes = plt.subplots(2, 3, figsize=figsize)
+    axes = list(axes.ravel())
+    ax1, ax2, ax_sl, ax3, ax4, ax_ck = axes
+    # one point style and one reference-line style for all panels
+    pt = dict(s=16, color=POINT, zorder=2)
+    ref = dict(color=INK, ls="--", lw=1.2, zorder=1)
+
+    # 1. raw residuals vs fitted (automatic axis)
+    ax1.scatter(d.fitted, d.residuals, **pt)
+    ax1.axhline(0, **ref)
+    _lowess(ax1, d.fitted, d.residuals)
+    _label_top(ax1, d.fitted, d.residuals, d.residuals, d.labels, id_n)
+    ax1.set_xlabel(d.fitted_label)
+    ax1.set_ylabel(d.resid_label)
+    ax1.set_title("Residuals vs Fitted", fontsize=11)
+
+    # 2. normal Q-Q
+    std = d.std_residuals
+    ok = np.isfinite(std)
+    order = np.argsort(std[ok])
+    n = ok.sum()
+    theo = stats.norm.ppf((np.arange(1, n + 1) - 0.5) / n)
+    ss = std[ok][order]
+    if qq_line == "quartiles":
+        q_s = np.quantile(ss, [0.25, 0.75])
+        q_t = stats.norm.ppf([0.25, 0.75])
+        slope = (q_s[1] - q_s[0]) / (q_t[1] - q_t[0])
+        inter = q_s[0] - slope * q_t[0]
+    else:
+        slope, inter = 1.0, 0.0
+    xx = np.array([theo.min(), theo.max()])
+    ax2.plot(xx, inter + slope * xx, color=INK,
+             ls="--" if linetype == "dashed" else "-", lw=1.2, zorder=1)
+    lim2 = None if ylim is None else float(ylim) * 1.1
+    lim2 = _limited_scatter(ax2, theo, ss, lim2, d.labels[ok][order], id_n,
+                            ss, pt)
+    ax2.set_ylim(-lim2, lim2)
+    if ylim is not None:
+        ax2.set_yticks(np.arange(-int(ylim), int(ylim) + 1))
+    ax2.set_xlabel("Theoretical quantiles")
+    ax2.set_ylabel(d.std_label)
+    ax2.set_title("Q-Q Residuals", fontsize=11)
+
+    # 3. scale-location
+    sl = np.sqrt(np.abs(d.std_residuals))
+    ax_sl.scatter(d.fitted, sl, **pt)
+    _lowess(ax_sl, d.fitted, sl)
+    _label_top(ax_sl, d.fitted, sl, sl, d.labels, id_n)
+    ax_sl.set_ylim(0, max(float(np.nanmax(sl)) * 1.08, 1.0))
+    ax_sl.set_xlabel(d.fitted_label)
+    ax_sl.set_ylabel(r"$\sqrt{|\mathrm{" + d.std_label.replace(" ", r"\ ") + "}|}$")
+    ax_sl.set_title("Scale-Location", fontsize=11)
+
+    # 4. studentized residuals vs fitted: dashed 0 line, blue dashed +-2,
+    #    y-axis zoomed to [-ylim, ylim], ticks strictly inside
+    st = d.studentized
+    ax3.axhline(0, **ref)
+    for yv in (-2, 2):
+        ax3.axhline(yv, **{**ref, "color": CURVE_OK})
+    lim = _limited_scatter(ax3, d.fitted, st,
+                           None if ylim is None else float(ylim),
+                           d.labels, id_n, st, pt)
+    if ylim is None:
+        lim = max(3.0, float(np.ceil(lim)))
+    ax3.set_ylim(-lim, lim)
+    ticks = np.arange(-int(np.floor(lim)) + 1, int(np.floor(lim)))
+    if ticks.size > 9:
+        ticks = ticks[ticks % 2 == 0]
+    ax3.set_yticks(ticks)
+    ax3.set_xlabel("Fitted Values" if d.fitted_label == "Fitted values"
+                   else "Fitted Values (linear predictor)")
+    ax3.set_ylabel("Studentized Residuals")
+    ax3.set_title("Studentized Residuals vs Fitted Values", fontsize=11)
+
+    # 5. residuals vs leverage (Cook's distance has its own panel)
+    h, sp = d.leverage, d.std_pearson
+    lim4 = None if ylim is None else float(ylim) * 1.1
+    lim4 = _limited_scatter(ax4, h, sp, lim4, d.labels, id_n,
+                            d.cooks_distance, pt)
+    ax4.axhline(0, **ref)
+    _lowess(ax4, h, sp)
+    ax4.set_ylim(-lim4, lim4)
+    if ylim is not None:
+        ax4.set_yticks(np.arange(-int(ylim), int(ylim) + 1))
+    hmax = max(float(np.nanmax(h)) * 1.05, 1e-3)
+    ax4.set_xlim(0, hmax)
+    ax4.set_xlabel("Leverage")
+    ax4.set_ylabel("Std. Pearson resid." if d.std_label.startswith("Std. deviance")
+                   else d.std_label)
+    ax4.set_title("Residuals vs Leverage", fontsize=11)
+
+    # 6. Cook's distance vs observation index, y-axis 0..cook_ylim
+    ck = d.cooks_distance
+    idx = np.arange(1, ck.shape[0] + 1)
+    thr = 4.0 / ck.shape[0]
+    top = (max(float(np.nanmax(ck)) * 1.1, thr * 1.5) if cook_ylim is None
+           else float(cook_ylim))
+    over = ck > top
+    ax_ck.vlines(idx, 0, np.minimum(ck, top), color=POINT, lw=1.4)
+    ax_ck.axhline(thr, **ref, label=f"4/n = {thr:.3g}")
+    if over.any():
+        ax_ck.scatter(idx[over], np.full(over.sum(), top), marker="^", s=40,
+                      color=ALERT, zorder=3, clip_on=False)
+        for i in np.flatnonzero(over):
+            ax_ck.annotate(f"{d.labels[i]} ({ck[i]:.2g})", (idx[i], top),
+                           xytext=(-6, -12), textcoords="offset points",
+                           fontsize=8, color=INK, ha="right")
+    ax_ck.legend(loc="upper center", fontsize=8, frameon=False)
+    _label_top(ax_ck, idx, np.minimum(ck, top), np.where(over, 0.0, ck),
+               d.labels, id_n)
+    ax_ck.set_ylim(0, top)
+    ax_ck.set_xlabel("Observation index")
+    ax_ck.set_ylabel("Cook's distance")
+    ax_ck.set_title("Cook's Distance", fontsize=11)
+
+    for ax in axes:
+        _style(ax)
+    fig.suptitle(title if title is not None else _model_title(fit),
+                 fontsize=12, color=INK)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        fig.tight_layout()
+    fig.flagged = flagged_points(fit)  # table of flagged observations
+    return fig
+
+
+def _model_title(fit):
+    model = fit.model
+    title = type(model).__name__
+    fam = getattr(model, "family", None)
+    if fam is not None:
+        title += f" ({type(fam).__name__}, {type(fam.link).__name__} link)"
+    return title
+
+
+def _autocorr_residuals(fit, normalise=True):
+    """Residuals for the ACF / variogram: classic or DHARMa (normal scale)."""
+    if _is_dharma(fit):
+        u = np.asarray(fit.scaled_residuals, float)
+        eps = 0.5 / max(int(fit.n_sim), 1)
+        return (stats.norm.ppf(np.clip(u, eps, 1 - eps)),
+                "DHARMa residuals (normal scale)")
+    d = model_diagnostics(fit)
+    if d.acf_residuals is not None:
+        if normalise:
+            return np.asarray(d.acf_residuals, float), d.acf_label
+        return (np.asarray(d.residuals, float) / np.sqrt(d.scale),
+                "Raw residuals / sigma")
+    return np.asarray(d.std_residuals, float), d.std_label
+
+
+def _fit_title(fit):
+    if _is_dharma(fit):
+        if getattr(fit, "model", None) is not None and hasattr(fit.model, "model"):
+            return _model_title(fit.model) + ", DHARMa residuals"
+        return "DHARMa residuals"
+    return _model_title(fit)
+
+
+def autocorr_plot(fit, time=None, nlags=None, normalise: bool = True,
+                  variogram: bool = False, method=None, coords=None,
+                  envelope: bool = True, n_perm: int = 99, seed=0,
+                  figsize=None, title=None):
+    """Residual autocorrelation checks: ACF, PACF and, optionally, variograms.
+
+    Panels, side by side:
+
+    1. ACF and 2. PACF of the residuals, in data order (or sorted by
+       ``time``), with blue dashed +-1.96/sqrt(n) bands. Bars outside the
+       band are red. A linear model fitted to a time series, where neither
+       a GAM (mean structure) nor a GLS (covariance structure) handles the
+       dependence, shows large low-lag spikes. For AR(p) errors the PACF
+       cuts off after lag p.
+    3. With ``variogram=True``: the empirical semivariogram of the
+       residuals against distance (needs ``coords``), for spatial
+       autocorrelation, with a fitted spherical and/or exponential model
+       and its nugget, sill and range. If ``method`` is omitted, both are
+       drawn side by side. Without spatial autocorrelation the points
+       scatter around the dashed residual-variance line.
+
+    Parameters
+    ----------
+    fit : fitted statsmodels OLS, WLS, GLS, GLSAR, GLM or discrete model,
+        or a DHARMa result from pyDHARMa's ``simulate_residuals`` /
+        ``create_dharma``. A DHARMa result works for any model,
+        including mixed models and GAMs: its scaled residuals are mapped to
+        the normal scale (``norm.ppf``) before the ACF and variogram.
+    time : array-like, optional
+        Time stamp of each observation; residuals are sorted by it.
+    nlags : int, optional
+        Number of lags (default ``min(10 * log10(n), n - 1)``, as in R).
+    normalise : bool
+        GLS/GLSAR only (default True): use the normalized residuals
+        L^-1 e / sigma, like R's ``resid(fit, type = "normalized")``, so the
+        panels show whether the fitted correlation structure removed the
+        autocorrelation. False uses the raw residuals / sigma, which still
+        carry the modelled correlation. Ignored for other models, which use
+        standardized residuals.
+    variogram : bool
+        Add the residual semivariogram (default False). Needs ``coords``.
+    method : {"spherical", "exponential"}, optional
+        Variogram model; only valid with ``variogram=True``. Omitted: both.
+    coords : array (n, 2) or tuple ``(x, y)``, optional
+        Spatial coordinates of the observations.
+    envelope : bool
+        Shade a permutation envelope on the variogram (default True): the
+        residuals are shuffled over the locations ``n_perm`` times and the
+        band holds the central 95 % of the permuted semivariances. Points
+        below it at short distances point to positive spatial
+        autocorrelation (nearby residuals are more alike than chance).
+    n_perm : int
+        Number of permutations for the envelope (default 99).
+    seed : seed of the permutations
+    figsize : (width, height), optional
+        Default (10, 3.8) for ACF + PACF, (10, 7.6) with variograms.
+
+    Layout: ACF and PACF on the top row. With both variogram models the
+    figure is 2x2 (spherical and exponential on the bottom row); with one
+    model, its panel is centred on the bottom row.
+    title : str, optional
+
+    Returns
+    -------
+    matplotlib Figure. ``fig.variogram`` holds the
+    :class:`VariogramResult` (None without ``variogram=True``).
+    """
+    import matplotlib.pyplot as plt
+
+    if method is not None and not variogram:
+        raise ValueError("method= only applies with variogram=True")
+    vg_methods = _variogram_methods(method) if variogram else []
+    if variogram and coords is None:
+        raise ValueError("variogram=True needs coords=(x, y) or an (n, 2) "
+                         "array of spatial coordinates")
+    ar, label = _autocorr_residuals(fit, normalise)
+    n_obs = ar.shape[0]
+    vg = (residual_variogram(ar, coords, vg_methods,
+                             n_perm=n_perm if envelope else 0, seed=seed)
+          if variogram else None)
+
+    r = ar
+    if time is not None:
+        t = np.asarray(time).ravel()
+        if t.shape[0] != n_obs:
+            raise ValueError(f"time has {t.shape[0]} values but the model has "
+                             f"{n_obs} observations")
+        r = r[np.argsort(t, kind="stable")]
+    r = r[np.isfinite(r)]
+    nl = nlags if nlags is not None else int(
+        min(np.floor(10 * np.log10(r.shape[0])), r.shape[0] - 1))
+
+    # layout: ACF + PACF on the top row; variogram(s) on a second row
+    # (2x2 with both models, one centred panel with a single model)
+    kinds = ["acf", "pacf"] + vg_methods
+    if figsize is None:
+        figsize = (10, 7.6) if vg_methods else (10, 3.8)
+    fig = plt.figure(figsize=figsize)
+    gs = fig.add_gridspec(2 if vg_methods else 1, 4)
+    slots = [gs[0, 0:2], gs[0, 2:4]]
+    if len(vg_methods) == 2:
+        slots += [gs[1, 0:2], gs[1, 2:4]]
+    elif vg_methods:
+        slots += [gs[1, 1:3]]
+    axes = [fig.add_subplot(sl) for sl in slots]
+    for ax, kind in zip(axes, kinds):
+        if kind in ("acf", "pacf"):
+            _plot_acf(ax, r, nl, kind == "pacf", POINT)
+            ax.set_title(("Partial ACF" if kind == "pacf" else "ACF")
+                         + f" of {label if label.startswith('DHARMa') else label.lower()}",
+                         fontsize=11)
+        else:
+            _plot_variogram(ax, vg, kind, dict(s=22, color=POINT, zorder=2))
+        _style(ax)
+    fig.suptitle(title if title is not None else _fit_title(fit),
+                 fontsize=12, color=INK)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        fig.tight_layout()
+    fig.variogram = vg
+    return fig
+
+
+def flagged_points(fit, all_rows: bool = False):
+    """Table of observations that the diagnostic panels draw attention to.
+
+    Flags, with the usual rules of thumb:
+
+    * ``large_residual``: |studentized residual| > 2. These are not
+      outliers; they are observations with unusually large residuals
+      relative to their estimated standard deviation (``direction`` says
+      whether the observed value is above or below the prediction).
+    * ``high_leverage``: leverage > 2 p / n (p = number of mean parameters)
+    * ``influential``: Cook's distance > 4 / n
+
+    Returns a pandas DataFrame indexed like the data (DataFrame index for
+    formula fits, row numbers from 0 for arrays), sorted by Cook's
+    distance. Only flagged rows are kept unless ``all_rows=True``.
+    """
+    import pandas as pd
+
+    d = model_diagnostics(fit)
+    n = d.leverage.shape[0]
+    p = d.n_params
+    df = pd.DataFrame({
+        "fitted": d.fitted,
+        "residual": d.residuals,
+        "studentized": d.studentized,
+        "leverage": d.leverage,
+        "cooks_distance": d.cooks_distance,
+    }, index=pd.Index(d.labels, name="observation"))
+    df["large_residual"] = np.abs(df["studentized"]) > 2
+    df["high_leverage"] = df["leverage"] > 2 * p / n
+    df["influential"] = df["cooks_distance"] > 4 / n
+    df["direction"] = np.where(df["studentized"] > 2, "above prediction",
+                               np.where(df["studentized"] < -2,
+                                        "below prediction", ""))
+    if not all_rows:
+        keep = df[["large_residual", "high_leverage", "influential"]].any(axis=1)
+        df = df[keep]
+    return df.sort_values("cooks_distance", ascending=False)
