@@ -92,8 +92,10 @@ def predictor_plot(fit, X=None, ncols: int = 3, figsize=None, title=None,
 
     from .model_plot import _fit_title, _label_top, _lowess
 
+    from ._style import _align_rows
+
     resid, ylabel = _residuals(fit)
-    P = _predictor_frame(fit, X)
+    P = _predictor_frame(fit, _align_rows(fit, X, "X"))
     if len(P) != resid.shape[0]:
         raise ValueError(f"X has {len(P)} rows but there are {resid.shape[0]} "
                          "residuals")

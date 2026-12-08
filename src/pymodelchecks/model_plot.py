@@ -794,6 +794,13 @@ def autocorr_plot(fit, time=None, nlags=None, normalise: bool = True,
     if variogram and coords is None:
         raise ValueError("variogram=True needs coords=(x, y) or an (n, 2) "
                          "array of spatial coordinates")
+    from ._style import _align_rows
+
+    time = _align_rows(fit, time, "time")
+    if isinstance(coords, (tuple, list)) and len(coords) == 2:
+        coords = tuple(_align_rows(fit, c, "coords") for c in coords)
+    elif coords is not None:
+        coords = _align_rows(fit, coords, "coords")
     ar, label = _autocorr_residuals(fit, normalise)
     n_obs = ar.shape[0]
     vg = (residual_variogram(ar, coords, vg_methods,

@@ -103,3 +103,41 @@ def test_calibration_line_matches_r():
     r = mc.binary_diagnostics(smf.probit("yb ~ x + z", DATA).fit(disp=0), plot=False)
     np.testing.assert_allclose([r.calibration_intercept, r.calibration_slope],
                                REF["calib_probit"], rtol=1e-5, atol=1e-7)
+
+
+def _check_tests(tab, ref):
+    for key, row in {"bp": "Breusch-Pagan", "white": "White", "reset": "RESET",
+                     "shapiro": "Shapiro-Wilk", "dw": "Durbin-Watson",
+                     "bg2": "Breusch-Godfrey"}.items():
+        np.testing.assert_allclose(tab.loc[row, "statistic"], ref[key]["statistic"], rtol=1e-6)
+        np.testing.assert_allclose(tab.loc[row, "p_value"], ref[key]["p"], rtol=1e-4, atol=1e-6)
+
+
+def test_model_tests_wls_and_gls_match_lmtest_on_transformed_model():
+    # WLS: lmtest on the model with rows multiplied by sqrt(w)
+    wls = smf.wls("y ~ x + z", DATA, weights=DATA.w).fit()
+    _check_tests(mc.model_tests(wls, lags=2), REF["tests_wls"])
+    lb = mc.model_tests(wls, lags=5).loc["Ljung-Box"]
+    np.testing.assert_allclose(lb["statistic"], REF["tests_wls"]["lb"]["statistic"], rtol=1e-6)
+    # GLS with a fixed AR(1) correlation: nlme's normalized residuals
+    d = DATA.iloc[:80]
+    S = 0.6 ** np.abs(np.subtract.outer(np.arange(80), np.arange(80)))
+    gls = sm.GLS(d.y.to_numpy(), sm.add_constant(d[["x", "z"]].to_numpy()), sigma=S).fit()
+    _check_tests(mc.model_tests(gls, lags=2), REF["tests_gls"])
+    np.testing.assert_allclose(mc.model_diagnostics(gls).acf_residuals,
+                               REF["tests_gls"]["normalized"], rtol=1e-6)
+
+
+def test_influence_and_partial_residuals_logit_wls_match_r():
+    flog = smf.glm("yb ~ x + z", DATA, family=sm.families.Binomial()).fit()
+    _infl(flog, REF["influence_logit"], rtol=1e-4)
+    _infl(smf.wls("y ~ x + z", DATA, weights=DATA.w).fit(), REF["influence_wls"])
+    fig = mc.partial_residual_plot(flog)
+    np.testing.assert_allclose(fig.partial_residuals.to_numpy(), np.asarray(REF["partial_logit"]),
+                               rtol=1e-5, atol=1e-8)
+    plt.close(fig)
+    # the discrete Logit gives the same partial residuals as the binomial GLM
+    fig = mc.partial_residual_plot(smf.logit("yb ~ x + z", DATA).fit(disp=0))
+    np.testing.assert_allclose(fig.partial_residuals.to_numpy(), np.asarray(REF["partial_logit"]),
+                               rtol=1e-4, atol=1e-6)
+    plt.close(fig)

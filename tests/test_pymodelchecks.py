@@ -462,3 +462,25 @@ def test_model_tests_gls_uses_normalized_residuals():
     assert ols.loc["Breusch-Godfrey", "p_value"] < 0.01      # AR(1) left in the residuals
     assert glsar.loc["Breusch-Godfrey", "p_value"] > 0.05    # removed by the AR(1) model
     assert "RESET" in glsar.index
+
+
+def test_extra_arrays_aligned_after_missing_rows():
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    rng = np.random.default_rng(13)
+    d = pd.DataFrame({"x": rng.normal(size=60), "t": np.arange(60)[::-1]})
+    d["y"] = d.x + rng.normal(size=60)
+    d.loc[[3, 10, 40], "x"] = np.nan              # the formula drops these rows
+    fit = smf.ols("y ~ x", d).fit()
+    clean = d.dropna()
+    ref = mc.model_tests(smf.ols("y ~ x", clean).fit(), time=clean.t, order_by=clean.x)
+    for t, o in [(d.t, d.x), (d.t.to_numpy(), d.x.to_numpy())]:   # pandas and arrays
+        got = mc.model_tests(fit, time=t, order_by=o)
+        np.testing.assert_allclose(got.statistic.astype(float), ref.statistic.astype(float))
+    mc.autocorr_plot(fit, time=d.t, variogram=True, coords=(d.t, d.t * 0.5))
+    mc.predictor_plot(fit, X=d[["x"]])
+    plt.close("all")
+    with pytest.raises(ValueError, match="rows used in the fit"):
+        mc.model_tests(fit, time=np.arange(30))
