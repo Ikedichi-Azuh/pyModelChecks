@@ -73,3 +73,23 @@ def test_variogram_matches_gstat():
         # same fitted curve (parameters can trade off along flat directions)
         np.testing.assert_allclose(ours, theirs, rtol=0.02, atol=0.01 * theirs.max())
         assert f["range"] == pytest.approx(r["range"] * mult, rel=0.05)
+
+
+VIF_REF = json.loads((FIX / "vif_reference.json").read_text())
+VIF_DATA = pd.read_csv(FIX / "vif_data.csv")
+
+
+@pytest.mark.parametrize("key, fit", [
+    ("lm_numeric", lambda d: smf.ols("y ~ x1 + x2 + x3", d).fit()),
+    ("lm_factor", lambda d: smf.ols("y ~ x1 + x2 + x3 + C(g)", d).fit()),
+    ("pois_factor", lambda d: smf.glm("count ~ x1 + x2 + x3 + C(g)", d,
+                                      family=sm.families.Poisson()).fit()),
+])
+def test_vif_matches_car(key, fit):
+    ref = VIF_REF[key]
+    out = dh.vif(fit(VIF_DATA))
+    out.index = [t.replace("C(g)", "g") for t in out.index]   # patsy puts factors first
+    out = out.loc[ref["term"]]
+    np.testing.assert_allclose(out["GVIF"], ref["GVIF"], rtol=1e-6)
+    np.testing.assert_array_equal(out["Df"], ref["Df"])
+    np.testing.assert_allclose(out["GVIF^(1/(2*Df))"], ref["adj"], rtol=1e-6)

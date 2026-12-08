@@ -172,7 +172,36 @@ mc.predictor_plot(res_q, title="Poisson GLM with a missing quadratic term, DHARM
 md(r"""
 Use `X=` to pass the predictors yourself, for pyGAM or external simulations: `mc.predictor_plot(res, X=df[["x", "z"]])`.
 
-## 16. Autocorrelation: `autocorr_plot()`
+## 16. Collinearity: `vif()`
+
+When predictors are strongly correlated, their coefficients get large standard errors and can swing between samples. The variance inflation factor (VIF) says how much each coefficient's variance is inflated by its correlation with the other predictors. A factor or other term with several coefficients gets one generalized VIF (GVIF); the column `GVIF^(1/(2*Df))`, squared, puts it on the VIF scale. Rules of thumb: below 5 is fine, 5 to 10 moderate, above 10 high. The numbers match R's `car::vif`.
+
+Here temperature is largely determined by elevation:
+""")
+code(r"""
+rng = np.random.default_rng(115)
+dv = pd.DataFrame({"elevation": rng.uniform(0, 2, 300),
+                   "rain": rng.normal(size=300),
+                   "habitat": rng.choice(["forest", "grass", "wetland"], 300)})
+dv["temperature"] = 15 - 6 * dv.elevation + rng.normal(0, 0.8, 300)
+dv["y"] = 2 + 0.5 * dv.temperature + 0.3 * dv.rain + rng.normal(size=300)
+
+fit_v = smf.ols("y ~ elevation + temperature + rain + habitat", dv).fit()
+
+mc.vif(fit_v, plot=True)
+""")
+md(r"""
+Elevation and temperature carry largely the same information, so both have a VIF above 10; rain and habitat are unaffected. Dropping one of the pair (or combining them) fixes it:
+""")
+code(r"""
+fit_v2 = smf.ols("y ~ temperature + rain + habitat", dv).fit()
+
+mc.vif(fit_v2)
+""")
+md(r"""
+`vif()` works for linear models and GLMs, fitted with formulas or arrays. It uses the correlations of the coefficient estimates, so GLM weights are taken into account.
+
+## 17. Autocorrelation: `autocorr_plot()`
 
 ### Time series: lm vs GLSAR
 
@@ -255,6 +284,7 @@ md(r"""
 | Which rows are unusual? | `fig.flagged` or `mc.flagged_points(fit)` |
 | The numbers behind the plots | `mc.model_diagnostics(fit)` |
 | Residuals vs each predictor | `mc.predictor_plot(fit)` (or a pyDHARMa result) |
+| Are predictors too correlated? | `mc.vif(fit, plot=True)` |
 | Temporal autocorrelation | `mc.autocorr_plot(fit, time=...)` |
 | Spatial autocorrelation | `mc.autocorr_plot(fit, variogram=True, coords=...)` |
 | Variogram numbers without a plot | `mc.residual_variogram(residuals, coords, method)` |

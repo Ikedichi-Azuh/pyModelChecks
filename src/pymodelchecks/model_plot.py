@@ -503,7 +503,7 @@ def _plot_variogram(ax, vg, method, pt):
     ax.set_title(f"Variogram ({method.capitalize()})", fontsize=11)
 
 
-def model_plot(fit, figsize=(13, 7.5), id_n: int = 3, title=None,
+def model_plot(fit, figsize=(11, 6.4), id_n: int = 3, title=None,
                qq_line: str = "quartiles", linetype: str = "dashed",
                ylim=3, cook_ylim=0.4):
     """Classic diagnostic plots for a fitted model in one 2x3 figure.
@@ -789,7 +789,7 @@ def autocorr_plot(fit, time=None, nlags=None, normalise: bool = True,
         Number of permutations for the envelope (default 99).
     seed : seed of the permutations
     figsize : (width, height), optional
-        Default (10, 3.8) for ACF + PACF, (10, 7.6) with variograms.
+        Default (9, 3.4) for ACF + PACF, (9, 6.8) with variograms.
 
     Layout: ACF and PACF on the top row. With both variogram models the
     figure is 2x2 (spherical and exponential on the bottom row); with one
@@ -830,7 +830,7 @@ def autocorr_plot(fit, time=None, nlags=None, normalise: bool = True,
     # (2x2 with both models, one centred panel with a single model)
     kinds = ["acf", "pacf"] + vg_methods
     if figsize is None:
-        figsize = (10, 7.6) if vg_methods else (10, 3.8)
+        figsize = (9, 6.8) if vg_methods else (9, 3.4)
     fig = plt.figure(figsize=figsize)
     gs = fig.add_gridspec(2 if vg_methods else 1, 4)
     slots = [gs[0, 0:2], gs[0, 2:4]]

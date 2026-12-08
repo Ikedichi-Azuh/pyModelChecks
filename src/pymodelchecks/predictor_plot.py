@@ -86,7 +86,7 @@ def predictor_plot(fit, X=None, ncols: int = 3, figsize=None, title=None,
         array fits (``sm.OLS(y, X)``). Needed for pyGAM and external
         simulations.
     ncols : panels per row
-    figsize : (width, height), optional. Default 4.2 x 3.4 inches per panel.
+    figsize : (width, height), optional. Default 3.6 x 3.0 inches per panel.
     title : str, optional
     id_n : number of largest residuals to label in each panel (default 0)
 
@@ -114,7 +114,7 @@ def predictor_plot(fit, X=None, ncols: int = 3, figsize=None, title=None,
     ncols = max(1, min(ncols, k))
     nrows = int(np.ceil(k / ncols))
     if figsize is None:
-        figsize = (4.2 * ncols, 3.4 * nrows)
+        figsize = (3.6 * ncols, 3.0 * nrows)
     fig, axes = plt.subplots(nrows, ncols, figsize=figsize, squeeze=False)
     axes = list(axes.ravel())
     ref = dict(color=INK, ls="--", lw=1.2, zorder=1)

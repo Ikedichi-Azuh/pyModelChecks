@@ -13,6 +13,8 @@
 * `predictor_plot()`: residuals against each predictor
 * `autocorr_plot()`: ACF, PACF and residual variograms for temporal and
   spatial autocorrelation
+* `vif()`: variance inflation factors (generalized VIF for factors) to
+  check for collinearity
 
 They work with statsmodels OLS, WLS, GLS, GLSAR, GLMs and discrete
 count/binary models, fitted with formulas or with arrays. The results agree
@@ -84,7 +86,7 @@ value, so they stay visible.
 
 ```python
 fit = smf.glm("count ~ temp", data, family=sm.families.Poisson()).fit()
-mc.model_plot(fit)                       # figsize=(13, 7.5) by default
+mc.model_plot(fit)                       # figsize=(11, 6.4) by default
 mc.model_plot(fit, qq_line="45", linetype="solid", id_n=5)
 ```
 
@@ -221,6 +223,21 @@ semivariances and the fitted nugget, sill and range; the figure also keeps
 them in `fig.variogram`. The exponential model's range is the practical
 range (95% of the sill).
 
+## Collinearity: `vif()`
+
+```python
+mc.vif(fit)               # table: GVIF, Df, GVIF^(1/(2*Df)), one row per term
+mc.vif(fit, plot=True)    # plus a bar chart with the thresholds 5 and 10
+```
+
+Strongly correlated predictors inflate the variance of their coefficients.
+`vif()` gives one variance inflation factor per model term, computed from the
+correlations of the coefficient estimates as R's `car::vif` does, so it
+works for linear models and GLMs. A factor (or any term with several
+coefficients) gets one generalized VIF (Fox & Monette 1992); square its
+`GVIF^(1/(2*Df))` to compare it with ordinary VIFs. Rules of thumb: below 5
+low, 5 to 10 moderate, above 10 high collinearity.
+
 ## Checked against R
 
 `tests/test_r_reference.py` compares pyModelChecks with R 4.3 on the same data
@@ -231,6 +248,8 @@ range (95% of the sill).
   R's `plot(lm)`. They agree to 1e-6 (1e-4 for the Gamma GLM, where the
   two IRLS fits stop at slightly different points).
 * `acf()` and `pacf()` of the residuals, to 1e-10.
+* `car::vif()` for `lm` and Poisson `glm`, with and without a factor, to
+  1e-6 (`tests/fixtures/make_vif_reference.R`).
 * gstat 2.1 `variogram()`: identical pair counts, distances and
   semivariances; `fit.variogram(fit.method = 1)` spherical and exponential
   fits give the same curves within 2%. gstat's exponential range is the

@@ -423,3 +423,23 @@ def test_dharma_like_input_without_pydharma():
     plt.close(fig)
     with pytest.raises(ValueError):
         mc.predictor_plot(_FakeDharma(rng.uniform(size=150)))     # no model, no X
+
+
+def test_vif_arrays_plot_and_too_few_terms():
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    import statsmodels.api as sm
+
+    rng = np.random.default_rng(0)
+    x1 = rng.normal(size=300)
+    x2 = x1 + 0.1 * rng.normal(size=300)        # nearly collinear with x1
+    x3 = rng.normal(size=300)
+    X = sm.add_constant(np.column_stack([x1, x2, x3]))
+    fit = sm.OLS(x1 + x3 + rng.normal(size=300), X).fit()
+    out = mc.vif(fit, plot=True)
+    assert list(out.index) == ["x1", "x2", "x3"]
+    assert out.loc["x1", "GVIF"] > 10 and out.loc["x3", "GVIF"] < 2
+    plt.close("all")
+    with pytest.raises(ValueError):
+        mc.vif(sm.OLS(x3, sm.add_constant(x1)).fit())
