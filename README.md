@@ -298,14 +298,13 @@ whether it is significant, using R's `lmtest` defaults:
 | Durbin-Watson, Breusch-Godfrey | yes | yes, on weighted residuals | yes, on normalized residuals | not run |
 | Ljung-Box, runs test | yes | yes | yes | yes, on deviance residuals |
 
-"Yes" means the test applies to the model's assumptions, not that those
-assumptions hold. The autocorrelation tests (Durbin-Watson, Breusch-Godfrey,
-Ljung-Box, runs) need a meaningful order of the observations (`time=`), and
-Durbin-Watson assumes no lagged response among the predictors. For GLS and
-GLSAR the tests use the residuals whitened with the fitted covariance, so
-they check what the correlation structure left unexplained. For GLMs,
-Ljung-Box and the runs test use the deviance residuals, whose sign and
-ordering carry the information they test.
+For WLS, diagnostics use the transformed model, with residuals weighted by
+the square root of the model weights. For GLS and GLSAR, diagnostics use the
+whitened model and residuals obtained from the fitted covariance structure.
+The validity and interpretation of individual tests remain conditional on
+their respective assumptions. For GLMs and discrete models, Ljung-Box and
+runs tests are applied to deviance residuals. The autocorrelation tests also
+need a meaningful order of the observations (`time=`).
 
 The tests check the assumptions of the model that was fitted. A linear
 model assumes normal errors with constant variance, so all of them apply. A

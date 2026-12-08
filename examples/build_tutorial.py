@@ -325,14 +325,13 @@ The plots show *how* an assumption fails; the tests give a p-value for *whether*
 | Durbin-Watson, Breusch-Godfrey | yes | yes, on weighted residuals | yes, on normalized residuals | not run |
 | Ljung-Box, runs test | yes | yes | yes | yes, on deviance residuals |
 
-"Yes" means the test applies to the model's assumptions, not that those
-assumptions hold. The autocorrelation tests (Durbin-Watson, Breusch-Godfrey,
-Ljung-Box, runs) need a meaningful order of the observations (`time=`), and
-Durbin-Watson assumes no lagged response among the predictors. For GLS and
-GLSAR the tests use the residuals whitened with the fitted covariance, so
-they check what the correlation structure left unexplained. For GLMs,
-Ljung-Box and the runs test use the deviance residuals, whose sign and
-ordering carry the information they test.
+For WLS, diagnostics use the transformed model, with residuals weighted by
+the square root of the model weights. For GLS and GLSAR, diagnostics use the
+whitened model and residuals obtained from the fitted covariance structure.
+The validity and interpretation of individual tests remain conditional on
+their respective assumptions. For GLMs and discrete models, Ljung-Box and
+runs tests are applied to deviance residuals. The autocorrelation tests also
+need a meaningful order of the observations (`time=`).
 
 **Which tests for which model.** The tests check the assumptions *of the model you fitted*. A linear model assumes normal errors with constant variance, so all of them apply. A GLM does not: its variance is meant to change with the mean and its residuals are not meant to be normal, so Breusch-Pagan, White, Goldfeld-Quandt and Shapiro-Wilk would flag a correctly specified GLM, and RESET, Durbin-Watson and Breusch-Godfrey are derived for least squares. For GLMs only the tests without distributional assumptions on the residuals are run (Ljung-Box and the runs test, on the deviance residuals). That is not a gap: those assumptions are simply not part of a GLM.
 
