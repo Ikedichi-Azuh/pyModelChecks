@@ -100,7 +100,7 @@ def partial_residual_plot(fit, terms=None, ncols: int = 3, figsize=None, title=N
     For each term the partial residual, working residual + the term's
     contribution to the linear predictor (centred, as R's
     ``residuals(fit, type = "partial")``), is plotted against the predictor.
-    The blue line is the fitted linear component; the red lowess curve
+    The blue line is the fitted linear component; the red LOWESS curve
     follows the data. If the red curve bends away from the blue line, the
     predictor's effect is not linear on the link scale: add a quadratic or
     spline term or transform the predictor. Factor terms get box plots per

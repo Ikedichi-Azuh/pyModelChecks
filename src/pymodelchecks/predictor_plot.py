@@ -66,7 +66,7 @@ def predictor_plot(fit, X=None, ncols: int = 3, figsize=None, title=None,
 
     The quickest way to see a missing quadratic term, a wrong functional
     form or a predictor whose effect changes the spread. Numeric predictors
-    get a scatter plot with a red lowess smoother; predictors with at most
+    get a scatter plot with a red LOWESS smoother; predictors with at most
     five distinct values (factors, dummies) get box plots per level.
 
     Parameters

@@ -61,10 +61,10 @@ grid. Autocorrelation checks live in their own function,
 Top row:
 
 1. Residuals vs fitted values: raw model residuals (deviance residuals for
-   GLMs) on an automatic axis, with a lowess smoother
+   GLMs) on an automatic axis, with a LOWESS smoother
 2. Normal Q-Q plot of the standardized residuals
-3. Scale-location: √|standardized residuals| vs fitted values, with a
-   lowess smoother
+3. Scale-Location: √|standardized residuals| vs fitted values, with a
+   LOWESS smoother
 
 Bottom row:
 
@@ -76,7 +76,7 @@ Bottom row:
      model's predicted value.
    * Residual < −2: the observed value is substantially lower than the
      model's predicted value.
-5. Standardized Pearson residuals vs leverage
+5. Standardized residuals vs leverage
 6. Cook's distance vs observation index on a 0 to 0.4 axis, with a dashed
    line at the 4/n rule of thumb. Bars above 0.4 end in a red triangle
    labelled with their value.
@@ -112,7 +112,10 @@ For GLMs the Q-Q plot is exploratory: normality of the residuals is not a
 general GLM assumption. Interpret departures in light of the response
 distribution and the residual type.
 
-As in R, GLM panels use the linear predictor and deviance residuals. The
+As in R, GLM panels use the linear predictor and deviance residuals. Every
+panel calls them standardized residuals; for GLMs these are standardized
+deviance residuals in the Q-Q and Scale-Location panels and standardized
+Pearson residuals in the leverage panel, as in R's `plot.glm`. The
 `id_n` most extreme points are labelled with their DataFrame index, or
 with row numbers starting at 0 when the model was fitted from NumPy
 arrays.
@@ -144,7 +147,7 @@ mc.flagged_points(fit, all_rows=True)   # every observation
 ## Residuals vs each predictor: `predictor_plot()`
 
 `mc.predictor_plot(fit)` plots the residuals against every predictor in
-the model, one panel each, with a lowess smoother. A curve in one panel is
+the model, one panel each, with a LOWESS smoother. A curve in one panel is
 the quickest sign of a missing quadratic term or a wrong functional form.
 Predictors with at most five distinct values (factors, dummies) get box
 plots per level.
@@ -257,7 +260,7 @@ mc.added_variable_plot(fit)      # partial regression plots, as car::avPlots()
 
 A partial-residual plot adds a predictor's fitted contribution back to the
 residuals: the dashed line is the straight-line effect the model assumes,
-the red lowess curve what the data show. If they part, the effect is not
+the red LOWESS curve what the data show. If they part, the effect is not
 linear. An added-variable plot shows each coefficient as the slope of a
 scatter plot after the other predictors are removed from both axes, so the
 observations that drive it stand out.

@@ -110,8 +110,7 @@ def _nb_diagnostics(fit) -> ModelDiagnostics:
     std_p = pear / np.sqrt(one_minus_h)
     cooks = std_p**2 * h / (p * one_minus_h)
     stud = np.sign(resid) * np.sqrt(resid**2 + h * pear**2 / one_minus_h)
-    std_label = ("Std. deviance resid." if resid_label.startswith("Deviance")
-                 else "Std. Pearson resid.")
+    std_label = "Standardized residuals"
     return ModelDiagnostics(
         X @ beta + np.log(mu / np.exp(X @ beta)), resid, std, std_p, h, cooks,
         p, _row_labels(fit, h.shape[0]), "Predicted values (linear predictor)",
@@ -156,7 +155,7 @@ def _gls_diagnostics(fit) -> ModelDiagnostics:
     h, p, std, cooks, stud = _linear_core(rw, Xw, scale)
     return ModelDiagnostics(
         fitted, resid, std, std, h, cooks, p, _row_labels(fit, h.shape[0]),
-        "Fitted values", "Residuals", "Std. normalized residuals", stud, scale,
+        "Fitted values", "Residuals", "Standardized residuals", stud, scale,
         False, rw / np.sqrt(scale), "Normalized residuals",
     )
 
@@ -224,8 +223,7 @@ def model_diagnostics(fit) -> ModelDiagnostics:
         std_p = pear / np.sqrt(scale * one_minus_h)
         n_par = int(np.linalg.matrix_rank(X))
         cooks = std_p**2 * h / (n_par * one_minus_h)
-        std_label = ("Std. deviance resid." if resid_label.startswith("Deviance")
-                     else "Std. Pearson resid.")
+        std_label = "Standardized residuals"
         # Studentized residuals as in R's rstudent.glm (Williams' likelihood
         # residuals): sign(d) * sqrt(d^2 + h * p^2 / (1 - h)), divided by a
         # leave-one-out dispersion estimate (fixed at 1 for Poisson /
@@ -516,10 +514,10 @@ def model_plot(fit, figsize=(11, 6.4), id_n: int = 3, title=None,
     Top row:
 
     1. Residuals vs fitted values: raw model residuals (deviance residuals
-       for GLMs), automatic y-axis, red lowess smoother
+       for GLMs), automatic y-axis, red LOWESS smoother
     2. Normal Q-Q plot of the standardized residuals
-    3. Scale-location: sqrt(|standardized residuals|) vs fitted values,
-       red lowess smoother
+    3. Scale-Location: sqrt(|standardized residuals|) vs fitted values,
+       with a red LOWESS smoother
 
     Bottom row:
 
@@ -529,7 +527,7 @@ def model_plot(fit, figsize=(11, 6.4), id_n: int = 3, title=None,
        relative to their estimated standard deviation (> +2: observed much
        higher than predicted; < -2: observed much lower than predicted).
        The y-axis runs from -3 to 3 (ticks -2 to 2).
-    5. Standardized Pearson residuals vs leverage, with a lowess smoother
+    5. Standardized residuals (Pearson-based for GLMs) vs leverage, with a LOWESS smoother
     6. Cook's distance vs observation index (vertical bars) on a 0 to 0.4
        axis, with a dashed line at the common 4 / n rule of thumb. Bars
        above 0.4 end in a red triangle labelled with their value.
@@ -662,8 +660,7 @@ def model_plot(fit, figsize=(11, 6.4), id_n: int = 3, title=None,
     hmax = max(float(np.nanmax(h)) * 1.05, 1e-3)
     ax4.set_xlim(0, hmax)
     ax4.set_xlabel("Leverage")
-    ax4.set_ylabel("Std. Pearson resid." if d.std_label.startswith("Std. deviance")
-                   else d.std_label)
+    ax4.set_ylabel("Standardized residuals")
     ax4.set_title("Residuals vs Leverage", fontsize=11)
 
     # 6. Cook's distance vs observation index, y-axis 0..cook_ylim

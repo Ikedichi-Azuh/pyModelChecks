@@ -73,7 +73,7 @@ md(r"""
 
 Top row:
 
-1. **Residuals vs Fitted.** Raw residuals on their own scale, with a red lowess line. A curve means a wrong functional form.
+1. **Residuals vs Fitted.** Raw residuals on their own scale, with a red LOWESS line. A curve means a wrong functional form.
 2. **Q-Q Residuals.** Standardized residuals against the normal distribution. Points should follow the line.
 3. **Scale-Location.** √|standardized residuals| against fitted values. A rising line means the variance grows with the mean.
 
@@ -106,7 +106,7 @@ mc.model_plot(lm, qq_line="45", linetype="solid", ylim=None, cook_ylim=None, id_
               title="Same model: 45° Q-Q line, axes fitted to all points");
 """)
 md(r"""
-For a GLM the x-axis is the linear predictor and the residuals are deviance residuals, as in R. The studentized panel shows likelihood residuals, as R's `rstudent()` does for a `glm`, with the dispersion fixed at 1 for Poisson and binomial models. The Q-Q plot is exploratory here: normality of the residuals is not a GLM assumption, so read departures in light of the response distribution. The array interface (`sm.GLM(y, X)`) gives the same numbers, with observations labelled 0 to n−1:
+For a GLM the x-axis is the linear predictor and the residuals are deviance residuals, as in R. The panels still say *standardized residuals*: standardized deviance residuals in the Q-Q and Scale-Location panels, standardized Pearson residuals in the leverage panel. The studentized panel shows likelihood residuals, as R's `rstudent()` does for a `glm`, with the dispersion fixed at 1 for Poisson and binomial models. The Q-Q plot is exploratory here: normality of the residuals is not a GLM assumption, so read departures in light of the response distribution. The array interface (`sm.GLM(y, X)`) gives the same numbers, with observations labelled 0 to n−1:
 """)
 code(r"""
 rng = np.random.default_rng(102)
@@ -174,7 +174,7 @@ Observation 119 alone moves the slope by more than four standard errors (DFBETAS
 
 ## 15. Residuals vs each predictor: `predictor_plot()`
 
-One panel per predictor, with a lowess line. A curve in one panel is the quickest sign of a missing term. Factors and other predictors with at most five distinct values get box plots per level.
+One panel per predictor, with a LOWESS line. A curve in one panel is the quickest sign of a missing term. Factors and other predictors with at most five distinct values get box plots per level.
 """)
 code(r"""
 rng = np.random.default_rng(113)
@@ -193,7 +193,7 @@ The U shape in the x panel disappears once the x² term is in the model. Predict
 md(r"""
 ## 16. Shape of each effect: `partial_residual_plot()` and `added_variable_plot()`
 
-`predictor_plot()` shows the residuals, which already have the fitted effect removed. A **partial-residual (component + residual) plot**, as R's `car::crPlots()`, adds the predictor's own fitted contribution back: the blue dashed line is the straight-line effect the model assumes, the red lowess curve is what the data say. Where they part, the effect is not linear.
+`predictor_plot()` shows the residuals, which already have the fitted effect removed. A **partial-residual (component + residual) plot**, as R's `car::crPlots()`, adds the predictor's own fitted contribution back: the blue dashed line is the straight-line effect the model assumes, the red LOWESS curve is what the data say. Where they part, the effect is not linear.
 """)
 code(r"""
 fit_dq = smf.ols("y ~ x + z + habitat", dq).fit()
