@@ -65,7 +65,9 @@ dl = pd.DataFrame({"x": rng.uniform(0, 10, 120)})
 dl["y"] = 1 + 0.5 * dl.x + rng.normal(size=120)
 dl.loc[7, "y"] += 6                    # unusually large residual
 dl.loc[119, ["x", "y"]] = [22, 2]      # high leverage, pulls the line down
+
 lm = smf.ols("y ~ x", dl).fit()
+
 fig = mc.model_plot(lm)
 """)
 md(r"""
@@ -98,12 +100,20 @@ md(r"""
 | `linetype` | `"dashed"` (default) or `"solid"` Q-Q line |
 | `ylim` | range of the Q-Q, studentized and leverage panels (default 3); `None` fits all points |
 | `cook_ylim` | top of the Cook's distance axis (default 0.4); `None` fits the largest value |
+| `smooth` | `"robust"` (default): red LOWESS line without influential observations; `"lowess"`: all observations, as R's `plot.lm`; `None`: no line |
 | `id_n` | number of labelled points per panel (default 3) |
 | `figsize`, `title` | figure size and title |
 """)
 code(r"""
 mc.model_plot(lm, qq_line="45", linetype="solid", ylim=None, cook_ylim=None, id_n=5,
               title="Same model: 45° Q-Q line, axes fitted to all points");
+""")
+md(r"""
+**Why observation 119 is red.** Its Cook's distance is about 7, far above R's rule F(0.5; p, n − p) ≈ 0.7. With the default `smooth="robust"` it is left out of the red LOWESS lines, so they show the pattern of the other 119 residuals instead of bending towards it. The robustness iterations of LOWESS alone would not help here: a point that far out in x dominates its own neighbourhood, so its residual from the local fit stays small and it is never downweighted. The point itself stays in every panel, red and labelled. `smooth="lowess"` gives R's line through all points, for comparison:
+""")
+code(r"""
+fig = mc.model_plot(lm, smooth="lowess", ylim=None, cook_ylim=None,
+                    title='smooth="lowess": the line follows observation 119')
 """)
 md(r"""
 For a GLM the x-axis is the linear predictor and the residuals are deviance residuals, as in R. The panels still say *standardized residuals*: standardized deviance residuals in the Q-Q and Scale-Location panels, standardized Pearson residuals in the leverage panel. The studentized panel shows likelihood residuals, as R's `rstudent()` does for a `glm`, with the dispersion fixed at 1 for Poisson and binomial models. The Q-Q plot is exploratory here: normality of the residuals is not a GLM assumption, so read departures in light of the response distribution.

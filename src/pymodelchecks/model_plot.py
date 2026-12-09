@@ -256,10 +256,26 @@ def model_diagnostics(fit) -> ModelDiagnostics:
     )
 
 
-def _lowess(ax, x, y):
+def _smooth_excluded(d, smooth):
+    """Observations left out of the smoother: with smooth="robust", those
+    whose Cook's distance exceeds R's rule F(0.5; p, n - p)."""
+    n_obs = d.cooks_distance.shape[0]
+    if smooth != "robust":
+        return np.zeros(n_obs, bool)
+    cut = stats.f.ppf(0.5, d.n_params, max(n_obs - d.n_params, 1))
+    return np.nan_to_num(d.cooks_distance) > cut
+
+
+def _lowess(ax, x, y, keep=None):
+    """Red LOWESS line (f = 2/3, 3 robustness iterations, as R's lowess()).
+    ``keep``: boolean mask of the observations the line is fitted to."""
     from statsmodels.nonparametric.smoothers_lowess import lowess
 
+    x = np.asarray(x, float)
+    y = np.asarray(y, float)
     ok = np.isfinite(x) & np.isfinite(y)
+    if keep is not None:
+        ok &= np.asarray(keep, bool)
     if ok.sum() < 5:
         return
     sm_ = lowess(y[ok], x[ok], frac=2 / 3, it=3, return_sorted=True)
@@ -503,7 +519,7 @@ def _plot_variogram(ax, vg, method, pt):
 
 def model_plot(fit, figsize=(11, 6.4), id_n: int = 3, title=None,
                qq_line: str = "quartiles", linetype: str = "dashed",
-               ylim=3, cook_ylim=0.4):
+               ylim=3, cook_ylim=0.4, smooth: str | None = "robust"):
     """Classic diagnostic plots for a fitted model in one 2x3 figure.
 
     For autocorrelation checks (ACF, PACF, variograms) see
@@ -560,11 +576,25 @@ def model_plot(fit, figsize=(11, 6.4), id_n: int = 3, title=None,
     cook_ylim : float or None
         Upper y-axis limit of the Cook's distance panel (default 0.4). None
         widens it to the largest Cook's distance.
+    smooth : {"robust", "lowess", None}
+        Red smoother in the Residuals vs Fitted, Scale-Location and
+        Residuals vs Leverage panels. All are LOWESS with span 2/3 and three
+        robustness iterations, as R's ``lowess()``. ``"lowess"`` fits it to
+        every observation, as R's ``plot.lm``. ``"robust"`` (default) leaves
+        out influential observations, those with Cook's distance above
+        R's rule F(0.5; p, n - p): robustness iterations downweight large
+        residuals, but they cannot stop a single high-leverage point from
+        pulling the line, because it dominates its own neighbourhood. Those
+        observations stay in the plots, drawn in red and labelled. ``None``
+        draws no smoother.
+
     Returns
     -------
     matplotlib Figure. ``fig.flagged`` holds the table from
     :func:`flagged_points`: observations with |studentized residual| > 2,
-    leverage > 2p/n or Cook's distance > 4/n.
+    leverage > 2p/n or Cook's distance > 4/n. ``fig.smooth_excluded`` lists
+    the observations left out of the smoother (empty unless
+    ``smooth="robust"``).
     """
     import matplotlib.pyplot as plt
 
@@ -572,7 +602,27 @@ def model_plot(fit, figsize=(11, 6.4), id_n: int = 3, title=None,
         raise ValueError('qq_line must be "quartiles" or "45"')
     if linetype not in ("dashed", "solid"):
         raise ValueError('linetype must be "dashed" or "solid"')
+    if smooth not in ("robust", "lowess", None):
+        raise ValueError('smooth must be "robust", "lowess" or None')
     d = model_diagnostics(fit)
+    infl = _smooth_excluded(d, smooth)
+    keep = ~infl
+
+    def smoother(ax, x, y):
+        if smooth is not None:
+            _lowess(ax, x, y, keep)
+
+    def mark(ax, x, y, legend=False):
+        # influential points: red, labelled, never hidden
+        if not infl.any():
+            return
+        x, y = np.asarray(x, float)[infl], np.asarray(y, float)[infl]
+        ax.scatter(x, y, s=22, color=ALERT, zorder=4,
+                   label="influential, left out of the red line" if legend else None)
+        for xi, yi, lab in zip(x, y, d.labels[infl]):
+            ax.annotate(str(lab), (xi, yi), xytext=(4, 2), textcoords="offset points",
+                        fontsize=8, color=INK)
+
     fig, axes = plt.subplots(2, 3, figsize=figsize)
     axes = list(axes.ravel())
     ax1, ax2, ax_sl, ax3, ax4, ax_ck = axes
@@ -583,8 +633,11 @@ def model_plot(fit, figsize=(11, 6.4), id_n: int = 3, title=None,
     # 1. raw residuals vs fitted (automatic axis)
     ax1.scatter(d.fitted, d.residuals, **pt)
     ax1.axhline(0, **ref)
-    _lowess(ax1, d.fitted, d.residuals)
-    _label_top(ax1, d.fitted, d.residuals, d.residuals, d.labels, id_n)
+    smoother(ax1, d.fitted, d.residuals)
+    _label_top(ax1, d.fitted, d.residuals, np.where(infl, 0.0, d.residuals), d.labels, id_n)
+    mark(ax1, d.fitted, d.residuals, legend=True)
+    if infl.any():
+        ax1.legend(loc="best", fontsize=8, frameon=False, handletextpad=0.2)
     ax1.set_xlabel(d.fitted_label)
     ax1.set_ylabel(d.resid_label)
     ax1.set_title("Residuals vs Fitted", fontsize=11)
@@ -619,8 +672,9 @@ def model_plot(fit, figsize=(11, 6.4), id_n: int = 3, title=None,
     # 3. scale-location
     sl = np.sqrt(np.abs(d.std_residuals))
     ax_sl.scatter(d.fitted, sl, **pt)
-    _lowess(ax_sl, d.fitted, sl)
-    _label_top(ax_sl, d.fitted, sl, sl, d.labels, id_n)
+    smoother(ax_sl, d.fitted, sl)
+    _label_top(ax_sl, d.fitted, sl, np.where(infl, 0.0, sl), d.labels, id_n)
+    mark(ax_sl, d.fitted, sl)
     ax_sl.set_ylim(0, max(float(np.nanmax(sl)) * 1.08, 1.0))
     ax_sl.set_xlabel(d.fitted_label)
     ax_sl.set_ylabel(r"$\sqrt{|\mathrm{" + d.std_label.replace(" ", r"\ ") + "}|}$")
@@ -651,9 +705,15 @@ def model_plot(fit, figsize=(11, 6.4), id_n: int = 3, title=None,
     h, sp = d.leverage, d.std_pearson
     lim4 = None if ylim is None else float(ylim) * 1.1
     lim4 = _limited_scatter(ax4, h, sp, lim4, d.labels, id_n,
-                            d.cooks_distance, pt)
+                            np.where(infl, 0.0, d.cooks_distance), pt)
     ax4.axhline(0, **ref)
-    _lowess(ax4, h, sp)
+    smoother(ax4, h, sp)
+    vis = infl & (np.abs(sp) <= lim4 * 0.97)      # beyond the axis: edge triangles
+    if vis.any():
+        ax4.scatter(h[vis], sp[vis], s=22, color=ALERT, zorder=4)
+        for xi, yi, lab in zip(h[vis], sp[vis], d.labels[vis]):
+            ax4.annotate(str(lab), (xi, yi), xytext=(4, 2), textcoords="offset points",
+                         fontsize=8, color=INK)
     ax4.set_ylim(-lim4, lim4)
     if ylim is not None:
         ax4.set_yticks(np.arange(-int(ylim), int(ylim) + 1))
@@ -695,6 +755,7 @@ def model_plot(fit, figsize=(11, 6.4), id_n: int = 3, title=None,
         warnings.simplefilter("ignore")
         fig.tight_layout()
     fig.flagged = flagged_points(fit)  # table of flagged observations
+    fig.smooth_excluded = list(d.labels[infl])
     return fig
 
 

@@ -523,3 +523,36 @@ def test_model_tests_glsar_match_prais_winsten_transformed_ols():
     assert list(a.index) == list(b.index)
     np.testing.assert_allclose(a["statistic"], b["statistic"], rtol=1e-8)
     np.testing.assert_allclose(a["p_value"], b["p_value"], rtol=1e-6, atol=1e-12)
+
+
+def test_model_plot_robust_smoother_leaves_out_influential_points():
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    rng = np.random.default_rng(112)
+    dl = pd.DataFrame({"x": rng.uniform(0, 10, 120)})
+    dl["y"] = 1 + 0.5 * dl.x + rng.normal(size=120)
+    dl.loc[7, "y"] += 6
+    dl.loc[119, ["x", "y"]] = [22, 2]          # Cook's distance about 7
+    lm = smf.ols("y ~ x", dl).fit()
+    fitted_max = lm.fittedvalues.drop(119).max()
+
+    fig = mc.model_plot(lm)                      # smooth="robust" by default
+    assert fig.smooth_excluded == [119]
+    red = [ln for ln in fig.axes[0].lines if np.size(ln.get_xdata()) > 2][0]
+    assert np.max(red.get_xdata()) <= fitted_max + 1e-12    # does not run to 119
+    assert np.min(red.get_ydata()) > -2                     # not pulled down to -8
+    plt.close(fig)
+
+    fig = mc.model_plot(lm, smooth="lowess")     # as R's plot.lm: all points
+    assert fig.smooth_excluded == []
+    red = [ln for ln in fig.axes[0].lines if np.size(ln.get_xdata()) > 2][0]
+    assert np.min(red.get_ydata()) < -5
+    plt.close(fig)
+
+    fig = mc.model_plot(lm, smooth=None)
+    assert not [ln for ln in fig.axes[0].lines if np.size(ln.get_xdata()) > 2]
+    plt.close(fig)
+    with pytest.raises(ValueError):
+        mc.model_plot(lm, smooth="loess")

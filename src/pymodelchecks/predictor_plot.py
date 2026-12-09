@@ -7,7 +7,7 @@ import warnings
 
 import numpy as np
 
-from ._style import INK, POINT, _style
+from ._style import ALERT, INK, POINT, _style
 
 _MAX_LEVELS = 5  # numeric columns with this many distinct values or fewer are categorical
 
@@ -61,7 +61,7 @@ def _residuals(fit):
 
 
 def predictor_plot(fit, X=None, ncols: int = 3, figsize=None, title=None,
-                   id_n: int = 0):
+                   id_n: int = 0, smooth: str | None = "robust"):
     """Residuals against each predictor, one panel per variable.
 
     The quickest way to see a missing quadratic term, a wrong functional
@@ -82,6 +82,11 @@ def predictor_plot(fit, X=None, ncols: int = 3, figsize=None, title=None,
     figsize : (width, height), optional. Default 3.6 x 3.0 inches per panel.
     title : str, optional
     id_n : number of largest residuals to label in each panel (default 0)
+    smooth : {"robust", "lowess", None}
+        Red LOWESS line, as in :func:`model_plot`. ``"robust"`` (default)
+        leaves out observations with Cook's distance above F(0.5; p, n - p)
+        and draws them in red; ``"lowess"`` uses every observation;
+        ``None`` draws no line.
 
     Returns
     -------
@@ -90,11 +95,14 @@ def predictor_plot(fit, X=None, ncols: int = 3, figsize=None, title=None,
     import matplotlib.pyplot as plt
     import pandas as pd
 
-    from .model_plot import _fit_title, _label_top, _lowess
+    from .model_plot import _fit_title, _label_top, _lowess, _smooth_excluded, model_diagnostics
 
     from ._style import _align_rows
 
+    if smooth not in ("robust", "lowess", None):
+        raise ValueError('smooth must be "robust", "lowess" or None')
     resid, ylabel = _residuals(fit)
+    infl = _smooth_excluded(model_diagnostics(fit), smooth)
     P = _predictor_frame(fit, _align_rows(fit, X, "X"))
     if len(P) != resid.shape[0]:
         raise ValueError(f"X has {len(P)} rows but there are {resid.shape[0]} "
@@ -142,9 +150,15 @@ def predictor_plot(fit, X=None, ncols: int = 3, figsize=None, title=None,
         else:
             x = v.to_numpy(float)
             ax.scatter(x, resid, **pt)
-            _lowess(ax, x, resid)
+            if smooth is not None:
+                _lowess(ax, x, resid, ~infl)
             if id_n:
-                _label_top(ax, x, resid, score, labels, id_n)
+                _label_top(ax, x, resid, np.where(infl, 0.0, score), labels, id_n)
+            if infl.any():
+                ax.scatter(x[infl], resid[infl], s=22, color=ALERT, zorder=4)
+                for xi, yi, lab in zip(x[infl], resid[infl], labels[infl]):
+                    ax.annotate(str(lab), (xi, yi), xytext=(4, 2),
+                                textcoords="offset points", fontsize=8, color=INK)
         ax.set_xlabel(str(col))
         ax.set_ylabel(ylabel)
         ax.set_title(f"Residuals vs {col}", fontsize=11)

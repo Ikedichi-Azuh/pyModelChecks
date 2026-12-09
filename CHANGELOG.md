@@ -14,6 +14,7 @@ First release.
 - `condition_indices()`: Belsley-Kuh-Welsch condition indices and variance-decomposition proportions.
 - `binary_diagnostics()`: calibration plot with the line of perfect calibration, calibration intercept and slope, Brier score, Hosmer-Lemeshow test and separation check for logistic and probit models.
 - `vif()` gives variance inflation factors per model term, with the generalized VIF for factors, as R's `car::vif` (checked against it); `plot=True` adds a bar chart.
+- `model_plot(smooth="robust")` (default) leaves observations with Cook's distance above F(0.5; p, n − p) out of the red LOWESS lines and draws them in red; `smooth="lowess"` uses every observation, as R's `plot.lm`; `smooth=None` draws no line.
 - The variogram has a permutation envelope (`envelope=True`, `n_perm=99`).
 - Checked against R 4.3 and gstat 2.1 (`tests/test_r_reference.py`). This found and fixed the leave-one-out dispersion of GLM studentized residuals for Gamma/Gaussian-type families, which now uses deviance residuals like R's `rstudent()`.
 - Tutorial notebook `examples/pymodelchecks_tutorial.ipynb`.

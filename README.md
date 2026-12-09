@@ -99,6 +99,7 @@ mc.model_plot(fit, qq_line="45", linetype="solid", id_n=5)
 | `linetype` | `"dashed"` (default) or `"solid"`: style of the Q-Q reference line |
 | `ylim` | y-axis range of the Q-Q, studentized and leverage panels (default 3). The Q-Q and leverage plots show −3 to 3 with the ±3 labels; the studentized plot shows −2 to 2 inside a −3 to 3 range. `None` widens the axes to show every point |
 | `cook_ylim` | upper y-axis limit of the Cook's distance panel (default 0.4); `None` fits the largest value |
+| `smooth` | `"robust"` (default), `"lowess"` or `None`: the red smoother, see below |
 | `id_n` | number of extreme points to label in each panel (default 3) |
 | `figsize` | (width, height) in inches |
 
@@ -111,6 +112,19 @@ binomial models the dispersion parameter is fixed at 1.
 For GLMs the Q-Q plot is exploratory: normality of the residuals is not a
 general GLM assumption. Interpret departures in light of the response
 distribution and the residual type.
+
+**The red smoother.** The Residuals vs Fitted, Scale-Location and Residuals
+vs Leverage panels have a red LOWESS line (span 2/3, three robustness
+iterations, as R's `lowess()`). It should show the general pattern of the
+residuals, not follow a single observation. Robustness iterations
+downweight large residuals, but they do not protect the line from a
+high-leverage point: such a point dominates its own neighbourhood, so its
+residual from the local fit stays small. With the default
+`smooth="robust"`, observations whose Cook's distance exceeds R's rule
+F(0.5; p, n − p) are therefore left out of the line. They stay in every
+panel, drawn in red and labelled, and `fig.smooth_excluded` lists them.
+`smooth="lowess"` fits the line to every observation, as R's `plot.lm`;
+`smooth=None` draws no line.
 
 As in R, GLM panels use the linear predictor and deviance residuals. Every
 panel calls them standardized residuals; for GLMs these are standardized
@@ -151,6 +165,8 @@ the model, one panel each, with a LOWESS smoother. A curve in one panel is
 the quickest sign of a missing quadratic term or a wrong functional form.
 Predictors with at most five distinct values (factors, dummies) get box
 plots per level.
+The smoother works as in `model_plot()`: by default (`smooth="robust"`)
+influential observations are left out of the red line and drawn in red.
 
 <img src="docs/predictor_plot.png" alt="predictor_plot showing a U shape in x" width="600">
 
