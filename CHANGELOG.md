@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1 (2026-12-09)
+
+- README: images and links use full GitHub URLs, so the figures show on PyPI. No code changes.
+
 ## 0.1.0 (2026-12-09)
 
 First release.

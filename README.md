@@ -1,8 +1,8 @@
 # pyModelChecks
 
 [![CI](https://github.com/Ikedichi-Azuh/pyModelChecks/actions/workflows/ci.yml/badge.svg)](https://github.com/Ikedichi-Azuh/pyModelChecks/actions/workflows/ci.yml)
-[![License: GPL v3+](https://img.shields.io/badge/license-GPL%20(%E2%89%A5%203)-blue.svg)](LICENSE)
-[![Python ≥ 3.10](https://img.shields.io/badge/python-%E2%89%A5%203.10-blue.svg)](pyproject.toml)
+[![License: GPL v3+](https://img.shields.io/badge/license-GPL%20(%E2%89%A5%203)-blue.svg)](https://github.com/Ikedichi-Azuh/pyModelChecks/blob/main/LICENSE)
+[![Python ≥ 3.10](https://img.shields.io/badge/python-%E2%89%A5%203.10-blue.svg)](https://github.com/Ikedichi-Azuh/pyModelChecks/blob/main/pyproject.toml)
 
 **Classic regression diagnostics for Python, in one call each.**
 
@@ -28,7 +28,7 @@ They work with statsmodels OLS, WLS, GLS, GLSAR, GLMs and discrete
 count/binary models, fitted with formulas or with arrays. The results agree
 with R (`plot(lm)`, `rstudent()`, `influence.measures()`, `acf()`, gstat
 variograms, `lmtest`, `car`); see
-[Checked against R](#checked-against-r).
+[Checked against R](https://github.com/Ikedichi-Azuh/pyModelChecks#checked-against-r).
 
 ## Install
 
@@ -56,7 +56,7 @@ For linear models and GLMs, `mc.model_plot(fit)` draws classic
 diagnostics straight from the fitted model, in the spirit of
 R's `plot()` for `lm` and `glm` fits. The figure has six panels in a 2×3
 grid. Autocorrelation checks live in their own function,
-[`autocorr_plot()`](#autocorrelation-checks-autocorr_plot).
+[`autocorr_plot()`](https://github.com/Ikedichi-Azuh/pyModelChecks#autocorrelation-checks-autocorr_plot).
 
 Top row:
 
@@ -96,7 +96,7 @@ high leverage. Everything else is blue. The legend under the title appears
 only when there is something to explain; `fig.influential` and
 `fig.outliers` list the observations.
 
-<img src="docs/model_plot.png" alt="model_plot of a linear model" width="700">
+<img src="https://raw.githubusercontent.com/Ikedichi-Azuh/pyModelChecks/main/docs/model_plot.png" alt="model_plot of a linear model" width="700">
 
 ```python
 fit = smf.glm("count ~ temp", data, family=sm.families.Poisson()).fit()
@@ -184,7 +184,7 @@ plots per level.
 The smoother works as in `model_plot()`: by default (`smooth="robust"`)
 influential observations are left out of the red line and drawn in red.
 
-<img src="docs/predictor_plot.png" alt="predictor_plot showing a U shape in x" width="600">
+<img src="https://raw.githubusercontent.com/Ikedichi-Azuh/pyModelChecks/main/docs/predictor_plot.png" alt="predictor_plot showing a U shape in x" width="600">
 
 ```python
 fit = smf.ols("y ~ x + z + C(group)", df).fit()
@@ -226,7 +226,7 @@ For GLS and GLSAR fits, `normalise=True` (the default) uses the normalized
 residuals, like R's `resid(fit, type = "normalized")`, so the plot shows
 whether the fitted correlation structure removed the autocorrelation.
 
-<img src="docs/autocorr_plot.png" alt="autocorr_plot with ACF, PACF and both variograms" width="600">
+<img src="https://raw.githubusercontent.com/Ikedichi-Azuh/pyModelChecks/main/docs/autocorr_plot.png" alt="autocorr_plot with ACF, PACF and both variograms" width="600">
 
 ```python
 # time series: lm vs GLSAR (AR(1) errors)
