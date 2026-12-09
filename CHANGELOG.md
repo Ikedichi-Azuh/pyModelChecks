@@ -10,6 +10,7 @@ First release.
 - `flagged_points()` (also `fig.flagged` from `model_plot()`) lists observations with |studentized residual| > 2, leverage > 2p/n or Cook's distance > 4/n.
 - `model_tests()` runs Breusch-Pagan, White, Goldfeld-Quandt, RESET, Shapiro-Wilk, Durbin-Watson (p-value for the actual design by Imhof's method for n < 100, normal approximation above), Breusch-Godfrey, Ljung-Box and a runs test, with R's defaults; WLS is tested on the transformed model and GLS and GLSAR on the whitened model; GLMs get only the tests that make no distributional assumption about the residuals; `numerical_checks()` reports convergence, rank deficiency, the condition number and separation.
 - `influence_measures()` and `influence_plot()`: DFBETAS, DFFITS and COVRATIO, as `influence.measures()`; `influence_thresholds()` gives the screening guidelines and R's rules separately from the values.
+- `dfbetas_plot()`: DFBETAS needle plots per coefficient, zoomed to the non-influential observations, with `terms=` for a single detailed plot and `interactive=True` tooltips; `influence_plot()` uses the same zoomed panels and colours.
 - `partial_residual_plot()` and `added_variable_plot()`, as `car::crPlots()` and `car::avPlots()`.
 - `condition_indices()`: Belsley-Kuh-Welsch condition indices and variance-decomposition proportions.
 - `binary_diagnostics()`: calibration plot with the line of perfect calibration, calibration intercept and slope, Brier score, Hosmer-Lemeshow test and separation check for logistic and probit models.

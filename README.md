@@ -13,8 +13,8 @@
 * `predictor_plot()`: residuals against each predictor
 * `autocorr_plot()`: ACF, PACF and residual variograms for temporal and
   spatial autocorrelation
-* `influence_measures()`, `influence_plot()`: DFBETAS, DFFITS and COVRATIO
-  per observation
+* `influence_measures()`, `influence_plot()`, `dfbetas_plot()`: DFBETAS,
+  DFFITS and COVRATIO per observation
 * `partial_residual_plot()`, `added_variable_plot()`: is each effect linear,
   and which observations drive a coefficient
 * `vif()`, `condition_indices()`: collinearity
@@ -262,13 +262,16 @@ a degree is not a fixed distance, and east-west distances shrink towards
 the poles. Project them first, for example with `pyproj` or
 `geopandas.GeoDataFrame.to_crs()`.
 
-## Influence: `influence_measures()` and `influence_plot()`
+## Influence: `influence_measures()`, `influence_plot()` and `dfbetas_plot()`
 
 ```python
 mc.influence_measures(fit)                      # values: DFBETAS, DFFITS, COVRATIO, Cook's D, hat
 mc.influence_thresholds(fit)                    # the cut-offs: screening guidelines and R's rules
 mc.influence_measures(fit, flags="screening")   # which observation is beyond which guideline
 mc.influence_plot(fit)                          # index plots with the screening guidelines
+mc.dfbetas_plot(fit)                            # DFBETAS, one panel per coefficient
+mc.dfbetas_plot(fit, terms="wt")                # one coefficient, large and fully labelled
+mc.dfbetas_plot(fit, interactive=True)          # tooltips (needs an interactive backend)
 ```
 
 The same numbers and rules as R's `influence.measures()`, for linear models
@@ -282,6 +285,20 @@ common screening guidelines (|DFBETAS| > 2/√n, |DFFITS| > 2√(p/n),
 stricter rules R's `influence.measures()` marks with `*`. Both are
 heuristic guidelines for where to look, not significance tests, and the
 cut-offs depend on the sample size and the number of parameters.
+
+The plots are needle (index) plots with dashed lines at the screening
+guidelines. Needles beyond a line are orange, or red for observations that
+are influential by Cook's distance (F(0.5; p, n − p)); the rest are blue,
+and the most extreme are labelled with their DataFrame index. By default
+(`zoom=True`) each panel's axis is fitted to the non-influential
+observations, so the others stay readable; an influential value beyond it
+ends in a red triangle labelled with its value. `zoom=False` shows every
+needle in full. `dfbetas_plot(fit, terms="wt")` draws one coefficient on
+its own, with every observation beyond the guideline labelled.
+`interactive=True` adds a tooltip with the observation and its value when
+the mouse is over a needle; it needs an interactive Matplotlib backend (a
+plot window, or `%matplotlib widget` in Jupyter with `ipympl`), not inline
+images.
 
 ## Shape of each effect: `partial_residual_plot()` and `added_variable_plot()`
 

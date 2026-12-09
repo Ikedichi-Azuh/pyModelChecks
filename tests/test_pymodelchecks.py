@@ -590,3 +590,43 @@ def test_outlier_test_matches_car_outlierTest():
     np.testing.assert_allclose(st[[119, 7]], [-8.601781, 4.928200], rtol=1e-6)
     bonf = 120 * 2 * stats.t.sf(np.abs(st[[119, 7]]), 117)
     np.testing.assert_allclose(bonf, [4.967e-12, 3.313e-04], rtol=1e-3)
+
+
+def test_dfbetas_plot_panels_zoom_single_term_and_hover():
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.backend_bases import MouseEvent
+
+    rng = np.random.default_rng(112)
+    dl = pd.DataFrame({"x": rng.uniform(0, 10, 120), "z": rng.normal(size=120)})
+    dl["y"] = 1 + 0.5 * dl.x + rng.normal(size=120)
+    dl.loc[119, ["x", "y"]] = [22, 2]                  # influential
+    fit = smf.ols("y ~ x + z", dl).fit()
+    dfb = mc.influence_measures(fit)["dfb_x"]
+
+    fig = mc.dfbetas_plot(fit)
+    assert list(fig.dfbetas.columns) == ["intercept", "x", "z"]
+    ax = fig.axes[1]
+    lo, hi = ax.get_ylim()
+    assert lo > dfb[119]                                   # zoomed past 119
+    assert hi >= 2 / np.sqrt(120)                          # thresholds visible
+    assert any(t.get_text().startswith("119 (") for t in ax.texts)
+    plt.close(fig)
+
+    fig = mc.dfbetas_plot(fit, zoom=False)
+    assert fig.axes[1].get_ylim()[0] <= dfb[119]
+    plt.close(fig)
+
+    fig = mc.dfbetas_plot(fit, terms="x", interactive=True)
+    assert len([a for a in fig.axes if a.get_visible()]) == 1
+    ax = fig.axes[0]
+    fig.canvas.draw()
+    xd, yd = ax.transData.transform((51, 0))
+    ax._pmc_hover(MouseEvent("motion_notify_event", fig.canvas, xd, yd))
+    tip = [t for t in ax.texts if t.get_visible() and "observation" in t.get_text()]
+    assert tip and "observation 50 (row 51)" in tip[0].get_text()
+    plt.close(fig)
+
+    with pytest.raises(ValueError, match="unknown term"):
+        mc.dfbetas_plot(fit, terms="w")

@@ -164,7 +164,7 @@ dl.loc[fig.flagged.index[:3]]          # the raw data behind the top three
 md(r"""
 `mc.flagged_points(fit, all_rows=True)` returns every observation, and `mc.model_diagnostics(fit)` gives the underlying arrays (leverage, standardized and studentized residuals, Cook's distance).
 
-## 15. Influence: `influence_measures()` and `influence_plot()`
+## 15. Influence: `influence_measures()`, `influence_plot()` and `dfbetas_plot()`
 
 Cook's distance sums up an observation's influence on the whole fit. R's `influence.measures()` breaks it down further, and `mc.influence_measures(fit)` gives the same numbers:
 
@@ -189,6 +189,31 @@ mc.influence_plot(lm);
 """)
 md(r"""
 Observation 119 alone moves the slope by more than four standard errors (DFBETAS for x) and breaks every rule; observation 7, with its large residual, mainly shifts its own fitted value and makes the estimates less precise (COVRATIO below 1). The dashed lines in the plot are the screening guidelines from `influence_thresholds()` (±2/√n for DFBETAS, ±2√(p/n) for DFFITS, 1 ± 3p/n for COVRATIO, 4/n for Cook's distance): they show where to look, not which observations are wrong.
+
+Needles beyond a line are orange, or red when the observation is influential by Cook's distance. Each panel is zoomed to the non-influential observations (`zoom=True`, the default), so 119 ends in a red triangle labelled with its value instead of squashing the other needles; `zoom=False` shows it in full.
+
+`dfbetas_plot()` gives the DFBETAS alone, one panel per coefficient. Here is a model with three predictors and named rows:
+""")
+code(r"""
+rng = np.random.default_rng(115)
+sites = pd.DataFrame({"temp": rng.normal(15, 3, 60), "rain": rng.gamma(4, 20, 60),
+                      "slope": rng.uniform(0, 30, 60)},
+                     index=[f"site_{i:02d}" for i in range(60)])
+sites["growth"] = 2 + 0.3 * sites.temp + 0.01 * sites.rain - 0.05 * sites.slope + rng.normal(size=60)
+sites.loc["site_17", ["rain", "growth"]] = [260, 3]      # very wet site that grew little
+
+fit_sites = smf.ols("growth ~ temp + rain + slope", sites).fit()
+
+mc.dfbetas_plot(fit_sites);
+""")
+md(r"""
+Pass `terms=` to look at one coefficient in detail: a larger plot with every site beyond the guideline labelled.
+""")
+code(r"""
+mc.dfbetas_plot(fit_sites, terms="rain");
+""")
+md(r"""
+With `interactive=True`, hovering over a needle shows the observation and its DFBETAS. That needs an interactive Matplotlib backend: run `%matplotlib widget` first (package `ipympl`), or use a plot window outside Jupyter. Inline images like the ones in this notebook cannot react to the mouse.
 
 ## 15. Residuals vs each predictor: `predictor_plot()`
 
@@ -421,7 +446,7 @@ The straight-line model misses the curve: the lowest bin sits above the diagonal
 | Residuals vs each predictor | `mc.predictor_plot(fit)` |
 | Are predictors too correlated? | `mc.vif(fit, plot=True)` |
 | Which coefficients are entangled? | `mc.condition_indices(fit)` |
-| Which observations change the estimates? | `mc.influence_measures(fit)`, `mc.influence_plot(fit)` |
+| Which observations change the estimates? | `mc.influence_measures(fit)`, `mc.influence_plot(fit)`, `mc.dfbetas_plot(fit)` |
 | Is an effect linear? | `mc.partial_residual_plot(fit)`, `mc.added_variable_plot(fit)` |
 | Formal tests of the assumptions | `mc.model_tests(fit, time=..., order_by=...)` |
 | Did the fit converge, is it well conditioned? | `mc.numerical_checks(fit)` |
