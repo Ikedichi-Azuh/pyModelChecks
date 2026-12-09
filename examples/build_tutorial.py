@@ -99,7 +99,7 @@ md(r"""
 | `qq_line` | `"quartiles"` (default, like R's `qqline()`) or `"45"` (the line y = x) |
 | `linetype` | `"dashed"` (default) or `"solid"` Q-Q line |
 | `ylim` | range of the Q-Q, studentized and leverage panels (default 3); `None` fits all points |
-| `cook_ylim` | top of the Cook's distance axis (default 0.4); `None` fits the largest value |
+| `cook_ylim` | top of the Cook's distance axis: `"auto"` (default) is the largest non-influential value + 0.05; a number sets it; `None` fits the largest value |
 | `smooth` | `"robust"` (default): red LOWESS line without influential observations; `"lowess"`: all observations, as R's `plot.lm`; `None`: no line |
 | `id_n` | number of labelled points per panel (default 3) |
 | `figsize`, `title` | figure size and title |
@@ -109,7 +109,9 @@ mc.model_plot(lm, qq_line="45", linetype="solid", ylim=None, cook_ylim=None, id_
               title="Same model: 45° Q-Q line, axes fitted to all points");
 """)
 md(r"""
-**Why observation 119 is red.** Its Cook's distance is about 7, far above R's rule F(0.5; p, n − p) ≈ 0.7. With the default `smooth="robust"` it is left out of the red LOWESS lines, so they show the pattern of the other 119 residuals instead of bending towards it. The robustness iterations of LOWESS alone would not help here: a point that far out in x dominates its own neighbourhood, so its residual from the local fit stays small and it is never downweighted. The panels also zoom to the other observations, so their pattern is readable; 119 stays visible as a red marker on the edge, labelled with its values (fitted value and residual, or leverage and residual). `ylim=None` shows every point inside the axes instead. `smooth="lowess"` gives R's line through all points, for comparison:
+**Why observation 119 is red.** Its Cook's distance is about 7, far above R's rule F(0.5; p, n − p) ≈ 0.7. With the default `smooth="robust"` it is left out of the red LOWESS lines, so they show the pattern of the other 119 residuals instead of bending towards it. The robustness iterations of LOWESS alone would not help here: a point that far out in x dominates its own neighbourhood, so its residual from the local fit stays small and it is never downweighted. The panels also zoom to the other observations, so their pattern is readable; 119 stays visible as a red marker on the edge, labelled with its values (fitted value and residual, or leverage and residual). `ylim=None` shows every point inside the axes instead. **Why observation 7 is orange.** It is an outlier: its studentized residual is 4.9, and the Bonferroni outlier test (as R's `car::outlierTest()`) is significant. But it is not influential: it sits in the middle of the x range with low leverage, so its Cook's distance (0.15) stays far below 0.7 and it barely moves the fit. Orange means badly predicted, red means it changes the fit. The Cook's distance axis stops 0.05 above the largest non-influential value (here 7's), so the other bars stay readable and 119 ends in a red triangle with its value.
+
+`smooth="lowess"` gives R's line through all points, for comparison:
 """)
 code(r"""
 fig = mc.model_plot(lm, smooth="lowess", ylim=None, cook_ylim=None,

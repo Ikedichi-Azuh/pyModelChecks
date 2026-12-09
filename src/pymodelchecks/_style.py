@@ -5,6 +5,7 @@ INK_2 = "#666666"
 POINT = "#257de0"
 CURVE_OK = "#1757ac"
 ALERT = "#dc3c3d"
+OUTLIER = "#ee8a1c"   # outlier that is not influential
 
 
 def _style(ax):

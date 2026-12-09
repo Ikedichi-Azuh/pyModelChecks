@@ -170,7 +170,12 @@ def test_model_plot_cook_panel_limit(rng):
     X[0, 1], y[0] = 8.0, -20.0  # huge Cook's distance
     fit = sm.OLS(y, X).fit()
     assert mc.model_diagnostics(fit).cooks_distance.max() > 1
-    fig = mc.model_plot(fit)
+    ck = mc.model_diagnostics(fit).cooks_distance
+    fig = mc.model_plot(fit)                 # "auto": largest non-influential + 0.05
+    assert fig.influential == [0]
+    np.testing.assert_allclose(fig.axes[5].get_ylim()[1], np.sort(ck)[-2] + 0.05)
+    plt.close(fig)
+    fig = mc.model_plot(fit, cook_ylim=0.4)
     assert fig.axes[5].get_ylim() == (0.0, 0.4)
     plt.close(fig)
     fig = mc.model_plot(fit, cook_ylim=None)
@@ -548,6 +553,10 @@ def test_model_plot_robust_smoother_leaves_out_influential_points():
     assert fig.axes[2].get_xlim()[1] < 6 and fig.axes[4].get_xlim()[1] < 0.05
     assert fig.axes[0].get_ylim()[0] > -4
     assert any("119 (" in t.get_text() for t in fig.axes[0].texts)
+    # 7: outlier (Bonferroni) but not influential -> orange; 119 red
+    assert fig.outliers == [7] and fig.influential == [119]
+    ck = mc.model_diagnostics(lm).cooks_distance
+    np.testing.assert_allclose(fig.axes[5].get_ylim()[1], ck[7] + 0.05)
     plt.close(fig)
 
     plt.close(fig)
@@ -566,3 +575,18 @@ def test_model_plot_robust_smoother_leaves_out_influential_points():
     plt.close(fig)
     with pytest.raises(ValueError):
         mc.model_plot(lm, smooth="loess")
+
+
+def test_outlier_test_matches_car_outlierTest():
+    # R: car::outlierTest(lm(y ~ x)) on the model_plot example
+    from scipy import stats
+
+    rng = np.random.default_rng(112)
+    dl = pd.DataFrame({"x": rng.uniform(0, 10, 120)})
+    dl["y"] = 1 + 0.5 * dl.x + rng.normal(size=120)
+    dl.loc[7, "y"] += 6
+    dl.loc[119, ["x", "y"]] = [22, 2]
+    st = mc.model_diagnostics(smf.ols("y ~ x", dl).fit()).studentized
+    np.testing.assert_allclose(st[[119, 7]], [-8.601781, 4.928200], rtol=1e-6)
+    bonf = 120 * 2 * stats.t.sf(np.abs(st[[119, 7]]), 117)
+    np.testing.assert_allclose(bonf, [4.967e-12, 3.313e-04], rtol=1e-3)

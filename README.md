@@ -77,13 +77,24 @@ Bottom row:
    * Residual < −2: the observed value is substantially lower than the
      model's predicted value.
 5. Standardized residuals vs leverage
-6. Cook's distance vs observation index on a 0 to 0.4 axis, with a dashed
-   line at the 4/n rule of thumb. Bars above 0.4 end in a red triangle
-   labelled with their value.
+6. Cook's distance vs observation index, with a dashed line at the 4/n
+   rule of thumb. The axis stops 0.05 above the largest Cook's distance
+   among the non-influential observations; bars of influential
+   observations above it end in a red triangle labelled with their value.
 
 The Q-Q, studentized and leverage panels share a −3 to 3 y-axis. Points
-beyond it are drawn as red triangles on the edge, labelled with their
-value, so they stay visible.
+beyond it are drawn as triangles on the edge, labelled with their value, so
+they stay visible.
+
+**Colours.** Red marks influential observations: Cook's distance above R's
+rule F(0.5; p, n − p). Orange marks outliers that are not influential: the
+Bonferroni outlier test on the studentized residuals is significant at
+0.05, as in R's `car::outlierTest()` (t with n − p − 1 df for linear models,
+normal for GLMs). An outlier is badly predicted; it is influential only if
+it also changes the fit, usually because it combines a large residual with
+high leverage. Everything else is blue. The legend under the title appears
+only when there is something to explain; `fig.influential` and
+`fig.outliers` list the observations.
 
 <img src="docs/model_plot.png" alt="model_plot of a linear model" width="700">
 
@@ -98,7 +109,7 @@ mc.model_plot(fit, qq_line="45", linetype="solid", id_n=5)
 | `qq_line` | `"quartiles"` (default): line through the first and third quartiles, like R's `qqline()`. `"45"`: the identity line y = x |
 | `linetype` | `"dashed"` (default) or `"solid"`: style of the Q-Q reference line |
 | `ylim` | y-axis range of the Q-Q, studentized and leverage panels (default 3). The Q-Q and leverage plots show −3 to 3 with the ±3 labels; the studentized plot shows −2 to 2 inside a −3 to 3 range. `None` widens the axes to show every point |
-| `cook_ylim` | upper y-axis limit of the Cook's distance panel (default 0.4); `None` fits the largest value |
+| `cook_ylim` | upper y-axis limit of the Cook's distance panel: `"auto"` (default) is the largest non-influential value + 0.05; a number sets it; `None` fits the largest value |
 | `smooth` | `"robust"` (default), `"lowess"` or `None`: the red smoother, see below |
 | `id_n` | number of extreme points to label in each panel (default 3) |
 | `figsize` | (width, height) in inches |

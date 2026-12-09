@@ -12,7 +12,7 @@ from dataclasses import dataclass
 import numpy as np
 from scipy import stats
 
-from ._style import ALERT, CURVE_OK, INK, INK_2, POINT, _style
+from ._style import ALERT, CURVE_OK, INK, INK_2, OUTLIER, POINT, _style
 
 _LINEAR = {"OLS", "WLS"}
 _DISCRETE = {"Poisson", "Logit", "Probit"}
@@ -264,6 +264,20 @@ def _smooth_excluded(d, smooth):
     return np.nan_to_num(d.cooks_distance) > _cook_cut(d)
 
 
+def _outlier_mask(fit, d, alpha=0.05):
+    """Bonferroni outlier test on the studentized residuals, as R's
+    car::outlierTest(): t with n - p - 1 df for linear models, normal for
+    GLMs; an outlier if n * p-value < alpha."""
+    st = np.asarray(d.studentized, float)
+    n = st.shape[0]
+    a = np.abs(np.nan_to_num(st))
+    if type(fit.model).__name__ in {"OLS", "WLS", "GLS", "GLSAR"}:
+        p = 2 * stats.t.sf(a, max(n - d.n_params - 1, 1))
+    else:
+        p = 2 * stats.norm.sf(a)
+    return np.minimum(1.0, n * p) < alpha
+
+
 def _cook_cut(d):
     n_obs = d.cooks_distance.shape[0]
     return stats.f.ppf(0.5, d.n_params, max(n_obs - d.n_params, 1))
@@ -294,27 +308,33 @@ def _label_top(ax, x, y, score, labels, k):
                     textcoords="offset points", fontsize=8, color=INK)
 
 
-def _limited_scatter(ax, x, y, axis_lim, labels, id_n, score, pt):
+def _limited_scatter(ax, x, y, axis_lim, labels, id_n, score, pt, colors=None):
     """Scatter with a fixed y-range; points beyond it become edge triangles.
 
     ``axis_lim`` is the y-axis half-range, or None to show every point.
+    ``colors``: optional colour per point (points and edge triangles).
     Returns the y-axis half-range used.
     """
     x = np.asarray(x, float)
     y = np.asarray(y, float)
     score = np.asarray(score, float)
+    if colors is not None:
+        colors = np.asarray(colors, object)
+        pt = {k: v for k, v in pt.items() if k != "color"}
     if axis_lim is None:
-        ax.scatter(x, y, **pt)
+        ax.scatter(x, y, **pt, **({} if colors is None else {"c": list(colors)}))
         _label_top(ax, x, y, score, labels, id_n)
         return max(3.0, float(np.nanmax(np.abs(y))) * 1.08)
     inside = np.abs(y) <= axis_lim * 0.97
-    ax.scatter(x[inside], y[inside], **pt)
+    ax.scatter(x[inside], y[inside], **pt,
+               **({} if colors is None else {"c": list(colors[inside])}))
     edge = axis_lim * 0.97
     for sign, marker in ((1, "^"), (-1, "v")):
         out = (sign * y > edge) & np.isfinite(y)
         if out.any():
             ax.scatter(x[out], np.full(out.sum(), sign * edge), marker=marker,
-                       s=40, color=ALERT, zorder=3, clip_on=False)
+                       s=40, zorder=3, clip_on=False,
+                       **({"color": ALERT} if colors is None else {"c": list(colors[out])}))
             for i in np.flatnonzero(out):
                 ax.annotate(f"{labels[i]} ({y[i]:.1f})", (x[i], sign * edge),
                             xytext=(5, -10 if sign > 0 else 4),
@@ -522,7 +542,7 @@ def _plot_variogram(ax, vg, method, pt):
 
 def model_plot(fit, figsize=(11, 6.4), id_n: int = 3, title=None,
                qq_line: str = "quartiles", linetype: str = "dashed",
-               ylim=3, cook_ylim=0.4, smooth: str | None = "robust"):
+               ylim=3, cook_ylim="auto", smooth: str | None = "robust"):
     """Classic diagnostic plots for a fitted model in one 2x3 figure.
 
     For autocorrelation checks (ACF, PACF, variograms) see
@@ -574,10 +594,18 @@ def model_plot(fit, figsize=(11, 6.4), id_n: int = 3, title=None,
         Y-axis range of the Q-Q, studentized and leverage panels (default 3). The Q-Q and leverage panels
         show -ylim..ylim including the end tick labels; the studentized panel
         shows ticks strictly inside (e.g. -2..2). Points beyond the range are
-        drawn as red triangles on the edge, labelled with their value. None
+        drawn as triangles on the edge, labelled with their value. None
         widens the axes to show every point.
-    cook_ylim : float or None
-        Upper y-axis limit of the Cook's distance panel (default 0.4). None
+
+    Colours: red points are influential (Cook's distance above
+    F(0.5; p, n - p)); orange points are outliers that are not influential
+    (Bonferroni outlier test on the studentized residuals at 0.05, as R's
+    ``car::outlierTest()``); all others are blue.
+    cook_ylim : "auto", float or None
+        Upper y-axis limit of the Cook's distance panel. ``"auto"`` (default):
+        the largest Cook's distance among the non-influential observations
+        plus 0.05; bars of influential observations above it end in a red
+        triangle labelled with their value. A number sets the limit; None
         widens it to the largest Cook's distance.
     smooth : {"robust", "lowess", None}
         Red smoother in the Residuals vs Fitted, Scale-Location and
@@ -612,6 +640,12 @@ def model_plot(fit, figsize=(11, 6.4), id_n: int = 3, title=None,
     d = model_diagnostics(fit)
     infl = _smooth_excluded(d, smooth)
     keep = ~infl
+    # influential (red) independent of the smoother choice; outliers (orange)
+    infl_c = np.nan_to_num(d.cooks_distance) > _cook_cut(d)
+    outl = _outlier_mask(fit, d) & ~infl_c
+    col = np.full(d.cooks_distance.shape[0], POINT, dtype=object)
+    col[outl] = OUTLIER
+    col[infl_c] = ALERT
 
     def smoother(ax, x, y):
         if smooth is not None:
@@ -669,7 +703,7 @@ def model_plot(fit, figsize=(11, 6.4), id_n: int = 3, title=None,
     fx = _span(d.fitted) if zoom else None
 
     # 1. raw residuals vs fitted (automatic axis)
-    ax1.scatter(d.fitted[keep], d.residuals[keep], **pt)
+    ax1.scatter(d.fitted[keep], d.residuals[keep], s=16, c=list(col[keep]), zorder=2)
     ax1.axhline(0, **ref)
     smoother(ax1, d.fitted, d.residuals)
     _label_top(ax1, d.fitted, d.residuals, np.where(infl, 0.0, d.residuals), d.labels, id_n)
@@ -703,7 +737,7 @@ def model_plot(fit, figsize=(11, 6.4), id_n: int = 3, title=None,
              ls="--" if linetype == "dashed" else "-", lw=1.2, zorder=1)
     lim2 = None if ylim is None else float(ylim) * 1.1
     lim2 = _limited_scatter(ax2, theo, ss, lim2, d.labels[ok][order], id_n,
-                            ss, pt)
+                            ss, pt, colors=col[ok][order])
     ax2.set_ylim(-lim2, lim2)
     if ylim is not None:
         ax2.set_yticks(np.arange(-int(ylim), int(ylim) + 1))
@@ -713,7 +747,7 @@ def model_plot(fit, figsize=(11, 6.4), id_n: int = 3, title=None,
 
     # 3. scale-location
     sl = np.sqrt(np.abs(d.std_residuals))
-    ax_sl.scatter(d.fitted[keep], sl[keep], **pt)
+    ax_sl.scatter(d.fitted[keep], sl[keep], s=16, c=list(col[keep]), zorder=2)
     smoother(ax_sl, d.fitted, sl)
     _label_top(ax_sl, d.fitted, sl, np.where(infl, 0.0, sl), d.labels, id_n)
     sly = (0.0, max(float(np.nanmax(sl[show])) * 1.08, 1.0))
@@ -735,7 +769,7 @@ def model_plot(fit, figsize=(11, 6.4), id_n: int = 3, title=None,
         ax3.axhline(yv, **{**ref, "color": CURVE_OK})
     lim = _limited_scatter(ax3, d.fitted[show], st[show],
                            None if ylim is None else float(ylim),
-                           d.labels[show], id_n, st[show], pt)
+                           d.labels[show], id_n, st[show], pt, colors=col[show])
     if ylim is None:
         lim = max(3.0, float(np.ceil(lim)))
     ax3.set_ylim(-lim, lim)
@@ -755,7 +789,8 @@ def model_plot(fit, figsize=(11, 6.4), id_n: int = 3, title=None,
     h, sp = d.leverage, d.std_pearson
     lim4 = None if ylim is None else float(ylim) * 1.1
     lim4 = _limited_scatter(ax4, h[show], sp[show], lim4, d.labels[show], id_n,
-                            np.where(infl, 0.0, d.cooks_distance)[show], pt)
+                            np.where(infl, 0.0, d.cooks_distance)[show], pt,
+                            colors=col[show])
     ax4.axhline(0, **ref)
     smoother(ax4, h, sp)
     ax4.set_ylim(-lim4, lim4)
@@ -780,14 +815,22 @@ def model_plot(fit, figsize=(11, 6.4), id_n: int = 3, title=None,
     ck = d.cooks_distance
     idx = np.arange(1, ck.shape[0] + 1)
     thr = 4.0 / ck.shape[0]
-    top = (max(float(np.nanmax(ck)) * 1.1, thr * 1.5) if cook_ylim is None
-           else float(cook_ylim))
+    if cook_ylim is None:
+        top = max(float(np.nanmax(ck)) * 1.1, thr * 1.5)
+    elif isinstance(cook_ylim, str):
+        if cook_ylim != "auto":
+            raise ValueError('cook_ylim must be "auto", a number or None')
+        rest = ck[~infl_c & np.isfinite(ck)]
+        top = (float(rest.max()) if rest.size else 0.0) + 0.05
+        top = max(top, thr * 1.5)
+    else:
+        top = float(cook_ylim)
     over = ck > top
-    ax_ck.vlines(idx, 0, np.minimum(ck, top), color=POINT, lw=1.4)
+    ax_ck.vlines(idx, 0, np.minimum(ck, top), colors=list(col), lw=1.4)
     ax_ck.axhline(thr, **ref, label=f"4/n = {thr:.3g}")
     if over.any():
         ax_ck.scatter(idx[over], np.full(over.sum(), top), marker="^", s=40,
-                      color=ALERT, zorder=3, clip_on=False)
+                      c=list(col[over]), zorder=3, clip_on=False)
         for i in np.flatnonzero(over):
             ax_ck.annotate(f"{d.labels[i]} ({ck[i]:.2g})", (idx[i], top),
                            xytext=(-6, -12), textcoords="offset points",
@@ -805,20 +848,27 @@ def model_plot(fit, figsize=(11, 6.4), id_n: int = 3, title=None,
     fig.suptitle(title if title is not None else _model_title(fit),
                  fontsize=12, color=INK)
     rect = None
-    if infl.any():
-        from matplotlib.lines import Line2D
-        fig.legend(handles=[Line2D([], [], ls="", marker="o", ms=5, color=ALERT)],
-                   labels=[f"influential (Cook's distance > F(0.5; p, n \u2212 p) = "
-                           f"{_cook_cut(d):.2g}): left out of the red lines"
-                           + ("; outside the axes as edge markers" if zoom else "")],
-                   loc="upper center", bbox_to_anchor=(0.5, 0.955), fontsize=8,
-                   frameon=False, handletextpad=0.3)
+    handles, texts = [], []
+    from matplotlib.lines import Line2D
+    if infl_c.any():
+        handles.append(Line2D([], [], ls="", marker="o", ms=5, color=ALERT))
+        texts.append(f"influential (Cook's distance > {_cook_cut(d):.2g})"
+                     + (", left out of the red lines" if infl.any() else ""))
+    if outl.any():
+        handles.append(Line2D([], [], ls="", marker="o", ms=5, color=OUTLIER))
+        texts.append("outlier, not influential (Bonferroni test)")
+    if handles:
+        fig.legend(handles=handles, labels=texts, loc="upper center",
+                   bbox_to_anchor=(0.5, 0.955), ncol=len(handles), fontsize=8,
+                   frameon=False, handletextpad=0.3, columnspacing=1.5)
         rect = (0, 0, 1, 0.95)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         fig.tight_layout(rect=rect)
     fig.flagged = flagged_points(fit)  # table of flagged observations
     fig.smooth_excluded = list(d.labels[infl])
+    fig.influential = list(d.labels[infl_c])
+    fig.outliers = list(d.labels[outl])
     return fig
 
 
