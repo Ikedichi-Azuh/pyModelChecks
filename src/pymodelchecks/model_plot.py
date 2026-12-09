@@ -346,7 +346,9 @@ def residual_variogram(residuals, coords, method=None, n_bins: int = 15,
     Parameters
     ----------
     residuals : array (n,)
-    coords : array (n, 2) or a tuple ``(x, y)`` of spatial coordinates
+    coords : array (n, 2) or a tuple ``(x, y)`` of projected spatial
+        coordinates. Distances are Euclidean, so use linear units such as
+        metres, not longitude and latitude in degrees.
     method : {"spherical", "exponential"}, list of them, or None for both
     n_bins : number of equal-width distance bins
     max_dist : largest distance considered (default: half the largest
@@ -763,7 +765,9 @@ def autocorr_plot(fit, time=None, nlags=None, normalise: bool = True,
     method : {"spherical", "exponential"}, optional
         Variogram model; only valid with ``variogram=True``. Omitted: both.
     coords : array (n, 2) or tuple ``(x, y)``, optional
-        Spatial coordinates of the observations.
+        Projected spatial coordinates of the observations. Distances are
+        Euclidean, so use linear units such as metres, not longitude and
+        latitude in degrees.
     envelope : bool
         Shade a permutation envelope on the variogram (default True): the
         residuals are shuffled over the locations ``n_perm`` times and the

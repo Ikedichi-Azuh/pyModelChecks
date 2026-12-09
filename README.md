@@ -39,6 +39,7 @@ pip install pymodelchecks-0.1.0-py3-none-any.whl
 ```
 
 ```python
+import statsmodels.api as sm
 import statsmodels.formula.api as smf
 import pymodelchecks as mc
 
@@ -101,9 +102,15 @@ mc.model_plot(fit, qq_line="45", linetype="solid", id_n=5)
 | `id_n` | number of extreme points to label in each panel (default 3) |
 | `figsize` | (width, height) in inches |
 
-Studentized residuals are externally studentized (leave-one-out), like R's
-`rstudent()`. For GLMs they are likelihood residuals; for Poisson and
-binomial models the dispersion is fixed at 1.
+For linear models the studentized residuals are externally studentized
+(leave-one-out), like R's `rstudent()`. For GLMs this panel shows
+likelihood residuals (Williams), as R's `rstudent()` does for a `glm`, not
+the externally studentized residuals of a linear model; for Poisson and
+binomial models the dispersion parameter is fixed at 1.
+
+For GLMs the Q-Q plot is exploratory: normality of the residuals is not a
+general GLM assumption. Interpret departures in light of the response
+distribution and the residual type.
 
 As in R, GLM panels use the linear predictor and deviance residuals. The
 `id_n` most extreme points are labelled with their DataFrame index, or
@@ -145,8 +152,8 @@ plots per level.
 <img src="docs/predictor_plot.png" alt="predictor_plot showing a U shape in x" width="600">
 
 ```python
-fit = smf.ols("y ~ x + z + C(g)", df).fit()
-mc.predictor_plot(fit)                  # standardized residuals vs x, z and g
+fit = smf.ols("y ~ x + z + C(group)", df).fit()
+mc.predictor_plot(fit)                  # standardized residuals vs x, z and group
 mc.predictor_plot(fit, X=df[["x"]])     # only the predictors you pass
 ```
 
@@ -194,8 +201,8 @@ mc.autocorr_plot(gfit)                    # normalized residuals: clean
 mc.autocorr_plot(gfit, normalise=False)   # raw residuals still show the AR(1)
 
 # spatial data: add variograms (both models side by side, or pick one)
-mc.autocorr_plot(fit, variogram=True, coords=(df["lon"], df["lat"]))
-mc.autocorr_plot(fit, variogram=True, method="spherical", coords=df[["lon", "lat"]])
+mc.autocorr_plot(fit, variogram=True, coords=(df["x_m"], df["y_m"]))
+mc.autocorr_plot(fit, variogram=True, method="spherical", coords=df[["x_m", "y_m"]])
 ```
 
 | Option | Values |
@@ -205,7 +212,7 @@ mc.autocorr_plot(fit, variogram=True, method="spherical", coords=df[["lon", "lat
 | `normalise` | GLS/GLSAR only. `True` (default): normalized residuals. `False`: raw residuals / σ, which still carry the modelled correlation |
 | `variogram` | `False` (default). `True` adds the residual variogram; needs `coords` |
 | `method` | `"spherical"` or `"exponential"`; omitted, both are drawn. Only valid with `variogram=True` |
-| `coords` | spatial coordinates: an (n, 2) array or a tuple `(x, y)` |
+| `coords` | projected spatial coordinates: an (n, 2) array or a tuple `(x, y)` |
 | `envelope`, `n_perm` | permutation envelope on the variogram (default `True`, 99 permutations) |
 | `figsize`, `title` | figure size and title. ACF and PACF sit on the top row; with both variogram models the figure is 2×2, with one model its panel is centred below |
 
@@ -213,6 +220,12 @@ mc.autocorr_plot(fit, variogram=True, method="spherical", coords=df[["lon", "lat
 semivariances and the fitted nugget, sill and range; the figure also keeps
 them in `fig.variogram`. The exponential model's range is the practical
 range (95% of the sill).
+
+Distances are Euclidean. Use projected coordinates with linear distance
+units (for example metres). Do not pass longitude and latitude in degrees:
+a degree is not a fixed distance, and east-west distances shrink towards
+the poles. Project them first, for example with `pyproj` or
+`geopandas.GeoDataFrame.to_crs()`.
 
 ## Influence: `influence_measures()` and `influence_plot()`
 
@@ -232,7 +245,8 @@ Values and thresholds are kept separate. `influence_thresholds()` gives the
 common screening guidelines (|DFBETAS| > 2/√n, |DFFITS| > 2√(p/n),
 |COVRATIO − 1| > 3p/n, Cook's distance > 4/n, leverage > 2p/n) and the
 stricter rules R's `influence.measures()` marks with `*`. Both are
-guidelines for where to look, not significance tests.
+heuristic guidelines for where to look, not significance tests, and the
+cut-offs depend on the sample size and the number of parameters.
 
 ## Shape of each effect: `partial_residual_plot()` and `added_variable_plot()`
 
@@ -292,10 +306,10 @@ whether it is significant, using R's `lmtest` defaults:
 
 | Test | OLS | WLS | GLS, GLSAR | GLM and discrete models |
 |---|---|---|---|---|
-| Breusch-Pagan, White, Goldfeld-Quandt | yes | yes, on weighted residuals | yes, on normalized residuals | not run |
-| RESET | yes | yes | yes, on the whitened model | not run |
-| Shapiro-Wilk | yes | yes, on weighted residuals | yes, on normalized residuals | not run |
-| Durbin-Watson, Breusch-Godfrey | yes | yes, on weighted residuals | yes, on normalized residuals | not run |
+| Breusch-Pagan, White, Goldfeld-Quandt | yes | transformed model | whitened model | not run |
+| RESET | yes | transformed model | whitened model | not run |
+| Shapiro-Wilk | yes | weighted residuals | whitened residuals | not run |
+| Durbin-Watson, Breusch-Godfrey | yes | weighted residuals | whitened residuals | not run |
 | Ljung-Box, runs test | yes | yes | yes | yes, on deviance residuals |
 
 For WLS, diagnostics use the transformed model, with residuals weighted by
@@ -303,8 +317,12 @@ the square root of the model weights. For GLS and GLSAR, diagnostics use the
 whitened model and residuals obtained from the fitted covariance structure.
 The validity and interpretation of individual tests remain conditional on
 their respective assumptions. For GLMs and discrete models, Ljung-Box and
-runs tests are applied to deviance residuals. The autocorrelation tests also
-need a meaningful order of the observations (`time=`).
+runs tests are applied to deviance residuals.
+
+The sequence-based tests (Durbin-Watson, Breusch-Godfrey, Ljung-Box and the
+runs test) require a meaningful observation order. Supply `time=` when the
+data are not already arranged in the intended order, for example after a
+DataFrame has been sorted, filtered or merged. All four use the `time` order.
 
 The tests check the assumptions of the model that was fitted. A linear
 model assumes normal errors with constant variance, so all of them apply. A
@@ -319,9 +337,10 @@ computed for the actual design, by numerical integration of the
 distribution of DW (Imhof's method; lmtest uses Farebrother's algorithm for
 the same quantity). From n = 100 a normal approximation with the exact mean
 and variance for the design is used, as in R. The runs test uses only the
-signs of the residuals in `time` order and the normal approximation for the
-number of runs: robust, but less powerful than Durbin-Watson or Ljung-Box
-where those apply.
+signs of the residuals in `time` order and a normal approximation to the
+null distribution of the number of runs. It is less sensitive to the
+magnitude of individual residuals than tests based on residual
+autocorrelation.
 `numerical_checks()` reports convergence, rank deficiency (aliased
 coefficients), the condition number of the scaled design matrix and, for
 binary models, separation; `model_tests()` warns about any of them.

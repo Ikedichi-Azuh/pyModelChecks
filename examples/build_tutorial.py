@@ -106,17 +106,21 @@ mc.model_plot(lm, qq_line="45", linetype="solid", ylim=None, cook_ylim=None, id_
               title="Same model: 45° Q-Q line, axes fitted to all points");
 """)
 md(r"""
-For a GLM the x-axis is the linear predictor and the residuals are deviance residuals, as in R. The array interface (`sm.GLM(y, X)`) gives the same numbers, with observations labelled 0 to n−1:
+For a GLM the x-axis is the linear predictor and the residuals are deviance residuals, as in R. The studentized panel shows likelihood residuals, as R's `rstudent()` does for a `glm`, with the dispersion fixed at 1 for Poisson and binomial models. The Q-Q plot is exploratory here: normality of the residuals is not a GLM assumption, so read departures in light of the response distribution. The array interface (`sm.GLM(y, X)`) gives the same numbers, with observations labelled 0 to n−1:
 """)
 code(r"""
 rng = np.random.default_rng(102)
-d_od = pd.DataFrame({"Environment1": rng.uniform(-1, 1, 300)})
-mu_od = np.exp(1 + d_od.Environment1)
-d_od["observedResponse"] = rng.negative_binomial(1.5, 1.5 / (1.5 + mu_od))   # overdispersed counts
-fit_od = smf.glm("observedResponse ~ Environment1", data=d_od, family=sm.families.Poisson()).fit()
+d_od = pd.DataFrame({"x": rng.uniform(-1, 1, 300)})
+mu_od = np.exp(1 + d_od.x)
+d_od["count"] = rng.negative_binomial(1.5, 1.5 / (1.5 + mu_od))   # overdispersed counts
+
+fit_od = smf.glm("count ~ x", data=d_od, family=sm.families.Poisson()).fit()
+
 mc.model_plot(fit_od, title="Poisson GLM on overdispersed data (formula)")
-X_od = sm.add_constant(d_od.Environment1.to_numpy())
-fit_od_arr = sm.GLM(d_od.observedResponse.to_numpy(), X_od, family=sm.families.Poisson()).fit()
+
+X_od = sm.add_constant(d_od.x.to_numpy())
+fit_od_arr = sm.GLM(d_od["count"].to_numpy(), X_od, family=sm.families.Poisson()).fit()
+
 np.allclose(mc.model_diagnostics(fit_od).cooks_distance,
             mc.model_diagnostics(fit_od_arr).cooks_distance)
 """)
@@ -274,18 +278,18 @@ With `normalise=False` the raw GLSAR residuals still show the AR(1) pattern: the
 
 ### Spatial data: variograms
 
-`variogram=True` adds the empirical semivariogram of the residuals against distance. It needs the coordinates in `coords=`. Without `method=` both the spherical and exponential models are fitted and drawn (a 2 × 2 figure). The grey band is a **permutation envelope**: the residuals are shuffled over the locations 99 times, which destroys any spatial pattern. Points inside the band are compatible with no spatial autocorrelation. Points below it at short distances mean nearby residuals are more alike than chance.
+`variogram=True` adds the empirical semivariogram of the residuals against distance. It needs projected coordinates in `coords=`: distances are Euclidean, so use linear units such as metres or kilometres, not longitude and latitude in degrees (project those first, for example with `pyproj` or `geopandas`). Without `method=` both the spherical and exponential models are fitted and drawn (a 2 × 2 figure). The grey band is a **permutation envelope**: the residuals are shuffled over the locations 99 times, which destroys any spatial pattern. Points inside the band are compatible with no spatial autocorrelation. Points below it at short distances mean nearby residuals are more alike than chance.
 """)
 code(r"""
 rng = np.random.default_rng(3)
 m = 250
 xy = rng.uniform(0, 10, size=(m, 2))
 z_sp = np.linalg.cholesky(np.exp(-cdist(xy, xy) / 1.5) + 1e-8 * np.eye(m)) @ rng.normal(size=m)
-sp = pd.DataFrame({"lon": xy[:, 0], "lat": xy[:, 1], "x": rng.normal(size=m)})
+sp = pd.DataFrame({"x_km": xy[:, 0], "y_km": xy[:, 1], "x": rng.normal(size=m)})
 sp["y"] = 1 + sp.x + z_sp + 0.3 * rng.normal(size=m)
 
 fig = mc.autocorr_plot(smf.ols("y ~ x", sp).fit(), variogram=True,
-                       coords=sp[["lon", "lat"]], seed=1,
+                       coords=sp[["x_km", "y_km"]], seed=1,
                        title="lm on spatially autocorrelated data")
 """)
 md(r"""
@@ -299,7 +303,7 @@ Pick one model with `method="spherical"` or `method="exponential"`; `envelope=Fa
 """)
 code(r"""
 mc.autocorr_plot(smf.ols("y ~ x", sp).fit(), variogram=True, method="spherical",
-                 coords=(sp["lon"], sp["lat"]), seed=1, title="Spherical model only");
+                 coords=(sp["x_km"], sp["y_km"]), seed=1, title="Spherical model only");
 """)
 md(r"""
 `mc.residual_variogram(residuals, coords, method, n_perm=99)` returns the binned semivariances, the fitted models and the envelope without plotting.
@@ -319,10 +323,10 @@ The plots show *how* an assumption fails; the tests give a p-value for *whether*
 
 | Test | OLS | WLS | GLS, GLSAR | GLM and discrete models |
 |---|---|---|---|---|
-| Breusch-Pagan, White, Goldfeld-Quandt | yes | yes, on weighted residuals | yes, on normalized residuals | not run |
-| RESET | yes | yes | yes, on the whitened model | not run |
-| Shapiro-Wilk | yes | yes, on weighted residuals | yes, on normalized residuals | not run |
-| Durbin-Watson, Breusch-Godfrey | yes | yes, on weighted residuals | yes, on normalized residuals | not run |
+| Breusch-Pagan, White, Goldfeld-Quandt | yes | transformed model | whitened model | not run |
+| RESET | yes | transformed model | whitened model | not run |
+| Shapiro-Wilk | yes | weighted residuals | whitened residuals | not run |
+| Durbin-Watson, Breusch-Godfrey | yes | weighted residuals | whitened residuals | not run |
 | Ljung-Box, runs test | yes | yes | yes | yes, on deviance residuals |
 
 For WLS, diagnostics use the transformed model, with residuals weighted by
@@ -330,14 +334,18 @@ the square root of the model weights. For GLS and GLSAR, diagnostics use the
 whitened model and residuals obtained from the fitted covariance structure.
 The validity and interpretation of individual tests remain conditional on
 their respective assumptions. For GLMs and discrete models, Ljung-Box and
-runs tests are applied to deviance residuals. The autocorrelation tests also
-need a meaningful order of the observations (`time=`).
+runs tests are applied to deviance residuals.
+
+The sequence-based tests (Durbin-Watson, Breusch-Godfrey, Ljung-Box and the
+runs test) require a meaningful observation order. Supply `time=` when the
+data are not already arranged in the intended order, for example after a
+DataFrame has been sorted, filtered or merged.
 
 **Which tests for which model.** The tests check the assumptions *of the model you fitted*. A linear model assumes normal errors with constant variance, so all of them apply. A GLM does not: its variance is meant to change with the mean and its residuals are not meant to be normal, so Breusch-Pagan, White, Goldfeld-Quandt and Shapiro-Wilk would flag a correctly specified GLM, and RESET, Durbin-Watson and Breusch-Godfrey are derived for least squares. For GLMs only the tests without distributional assumptions on the residuals are run (Ljung-Box and the runs test, on the deviance residuals). That is not a gap: those assumptions are simply not part of a GLM.
 
 **Durbin-Watson p-value.** The null distribution of DW depends on the design matrix, not only on n and the number of predictors (which is why printed tables give only bounds). For n < 100 the p-value is computed for the actual design: DW is a ratio of quadratic forms, and its distribution function is evaluated by numerical integration (Imhof's method; R's lmtest uses Farebrother's algorithm for the same quantity, and the two agree to about 1e-6). From n = 100 a normal approximation with the exact mean and variance for this design is used, as in R. The `checks` column says which was used.
 
-**Runs test.** Counts the runs of positive and negative residuals in `time` order. Too few runs (long stretches of one sign) point to autocorrelation or a missed trend, too many to alternation. It only assumes that the signs are in random order under the null hypothesis, uses the normal approximation (as `tseries::runs.test`, fine with about 10 or more residuals of each sign) and, because it only uses the signs, is robust but less powerful than Durbin-Watson or Ljung-Box where those apply.
+**Runs test.** Counts the runs of positive and negative residuals in `time` order. Too few runs (long stretches of one sign) point to autocorrelation or a missed trend, too many to alternation. It only assumes that the signs are in random order under the null hypothesis, uses a normal approximation to the null distribution of the number of runs (as `tseries::runs.test`, fine with about 10 or more residuals of each sign). Because it uses only the signs, it is less sensitive to the magnitude of individual residuals than tests based on residual autocorrelation.
 
 Here the time-series model from section 18 and the model with the missing x² term:
 """)

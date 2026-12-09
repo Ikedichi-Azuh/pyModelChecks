@@ -491,3 +491,35 @@ def test_extra_arrays_aligned_after_missing_rows():
     plt.close("all")
     with pytest.raises(ValueError, match="rows used in the fit"):
         mc.model_tests(fit, time=np.arange(30))
+
+
+def test_model_tests_glsar_match_prais_winsten_transformed_ols():
+    # GLSAR(1): the whitened model equals OLS on the Prais-Winsten transformed
+    # data (first row times sqrt(1 - rho^2), then y_t - rho * y_{t-1}),
+    # built here independently of the package
+    rng = np.random.default_rng(21)
+    n = 120
+    x = rng.normal(size=n)
+    z = rng.normal(size=n)
+    e = np.zeros(n)
+    for t in range(1, n):
+        e[t] = 0.6 * e[t - 1] + rng.normal()
+    y = 1 + x - 0.5 * z + e
+    X = sm.add_constant(np.column_stack([x, z]))
+    gfit = sm.GLSAR(y, X, rho=1).iterative_fit(10)
+    rho = float(np.atleast_1d(gfit.model.rho)[0])
+
+    def pw(a):
+        a = np.asarray(a, float)
+        out = a.copy()
+        out[0] = np.sqrt(1 - rho**2) * a[0]
+        out[1:] = a[1:] - rho * a[:-1]
+        return out
+
+    ofit = sm.OLS(pw(y), pw(X)).fit()
+    a = mc.model_tests(gfit, lags=2)
+    with pytest.warns(UserWarning, match="no intercept"):  # the transformed model has none
+        b = mc.model_tests(ofit, lags=2)
+    assert list(a.index) == list(b.index)
+    np.testing.assert_allclose(a["statistic"], b["statistic"], rtol=1e-8)
+    np.testing.assert_allclose(a["p_value"], b["p_value"], rtol=1e-6, atol=1e-12)
