@@ -30,7 +30,15 @@ def _parts(fit):
         Xw = X * np.sqrt(w)[:, None]
         d = model_diagnostics(fit)
         e = np.asarray(d.residuals, float)            # deviance residuals
-        pear = np.asarray(getattr(fit, "resid_pearson"), float)
+        try:
+            pear = np.asarray(fit.resid_pearson, float)
+        except AttributeError:      # discrete NB in statsmodels < 0.14
+            from .model_plot import _nb_alpha_power
+
+            alpha, power = _nb_alpha_power(fit)
+            mu = np.asarray(fit.predict(), float)
+            y = np.asarray(model.endog, float)
+            pear = (y - mu) / np.sqrt(mu + alpha * mu**power)
         disp, glm_like = float(d.scale), True
     return Xw, e, pear, disp, glm_like
 
