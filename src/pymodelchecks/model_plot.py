@@ -259,11 +259,14 @@ def model_diagnostics(fit) -> ModelDiagnostics:
 def _smooth_excluded(d, smooth):
     """Observations left out of the smoother: with smooth="robust", those
     whose Cook's distance exceeds R's rule F(0.5; p, n - p)."""
-    n_obs = d.cooks_distance.shape[0]
     if smooth != "robust":
-        return np.zeros(n_obs, bool)
-    cut = stats.f.ppf(0.5, d.n_params, max(n_obs - d.n_params, 1))
-    return np.nan_to_num(d.cooks_distance) > cut
+        return np.zeros(d.cooks_distance.shape[0], bool)
+    return np.nan_to_num(d.cooks_distance) > _cook_cut(d)
+
+
+def _cook_cut(d):
+    n_obs = d.cooks_distance.shape[0]
+    return stats.f.ppf(0.5, d.n_params, max(n_obs - d.n_params, 1))
 
 
 def _lowess(ax, x, y, keep=None):
@@ -585,8 +588,10 @@ def model_plot(fit, figsize=(11, 6.4), id_n: int = 3, title=None,
         R's rule F(0.5; p, n - p): robustness iterations downweight large
         residuals, but they cannot stop a single high-leverage point from
         pulling the line, because it dominates its own neighbourhood. Those
-        observations stay in the plots, drawn in red and labelled. ``None``
-        draws no smoother.
+        observations stay in the plots, drawn in red and labelled; unless
+        ``ylim=None``, the panels with fitted values or leverage on the x-axis
+        zoom to the other observations and show them as red edge markers
+        labelled with their values. ``None`` draws no smoother.
 
     Returns
     -------
@@ -612,16 +617,48 @@ def model_plot(fit, figsize=(11, 6.4), id_n: int = 3, title=None,
         if smooth is not None:
             _lowess(ax, x, y, keep)
 
-    def mark(ax, x, y, legend=False):
+    # With smooth="robust" the panels with a smoother (and the studentized
+    # panel) zoom to the other observations; influential points outside the
+    # zoomed axes are drawn as red markers on the edge, labelled with their
+    # values. ylim=None keeps every point inside the axes.
+    zoom = bool(infl.any()) and ylim is not None
+    show = keep if zoom else np.ones_like(keep)
+    lab_inf = d.labels[infl]
+
+    def _span(v, pad=0.05, lo=None):
+        v = np.asarray(v, float)[show]
+        v = v[np.isfinite(v)]
+        a, b = float(v.min()), float(v.max())
+        w = (b - a) or 1.0
+        return (a - pad * w if lo is None else lo), b + pad * w
+
+    def mark(ax, x, y, box=None, legend=False):
         # influential points: red, labelled, never hidden
         if not infl.any():
             return
         x, y = np.asarray(x, float)[infl], np.asarray(y, float)[infl]
-        ax.scatter(x, y, s=22, color=ALERT, zorder=4,
-                   label="influential, left out of the red line" if legend else None)
-        for xi, yi, lab in zip(x, y, d.labels[infl]):
-            ax.annotate(str(lab), (xi, yi), xytext=(4, 2), textcoords="offset points",
-                        fontsize=8, color=INK)
+        lbl = None
+        for xi, yi, lab in zip(x, y, lab_inf):
+            if box is None:
+                ax.scatter([xi], [yi], s=22, color=ALERT, zorder=4, label=lbl)
+                ax.annotate(str(lab), (xi, yi), xytext=(4, 2), textcoords="offset points",
+                            fontsize=8, color=INK)
+                lbl = None
+                continue
+            x0, x1, y0, y1 = box
+            cx, cy = min(max(xi, x0), x1), min(max(yi, y0), y1)
+            if (cx, cy) == (xi, yi):
+                ax.scatter([xi], [yi], s=22, color=ALERT, zorder=4, label=lbl)
+                ax.annotate(str(lab), (xi, yi), xytext=(4, 2), textcoords="offset points",
+                            fontsize=8, color=INK)
+            else:
+                marker = (">" if xi > x1 else "<" if xi < x0 else "^" if yi > y1 else "v")
+                ax.scatter([cx], [cy], marker=marker, s=40, color=ALERT, zorder=4,
+                           clip_on=False, label=lbl)
+                ax.annotate(f"{lab} ({xi:.3g}, {yi:.3g})", (cx, cy),
+                            xytext=(-4, 6 if cy < (y0 + y1) / 2 else -12),
+                            textcoords="offset points", fontsize=8, color=INK, ha="right", zorder=5)
+            lbl = None
 
     fig, axes = plt.subplots(2, 3, figsize=figsize)
     axes = list(axes.ravel())
@@ -629,15 +666,20 @@ def model_plot(fit, figsize=(11, 6.4), id_n: int = 3, title=None,
     # one point style and one reference-line style for all panels
     pt = dict(s=16, color=POINT, zorder=2)
     ref = dict(color=INK, ls="--", lw=1.2, zorder=1)
+    fx = _span(d.fitted) if zoom else None
 
     # 1. raw residuals vs fitted (automatic axis)
-    ax1.scatter(d.fitted, d.residuals, **pt)
+    ax1.scatter(d.fitted[keep], d.residuals[keep], **pt)
     ax1.axhline(0, **ref)
     smoother(ax1, d.fitted, d.residuals)
     _label_top(ax1, d.fitted, d.residuals, np.where(infl, 0.0, d.residuals), d.labels, id_n)
-    mark(ax1, d.fitted, d.residuals, legend=True)
-    if infl.any():
-        ax1.legend(loc="best", fontsize=8, frameon=False, handletextpad=0.2)
+    if zoom:
+        ry = _span(d.residuals, pad=0.08)
+        ax1.set_xlim(*fx)
+        ax1.set_ylim(*ry)
+        mark(ax1, d.fitted, d.residuals, (*fx, *ry), legend=True)
+    else:
+        mark(ax1, d.fitted, d.residuals, legend=True)
     ax1.set_xlabel(d.fitted_label)
     ax1.set_ylabel(d.resid_label)
     ax1.set_title("Residuals vs Fitted", fontsize=11)
@@ -671,11 +713,16 @@ def model_plot(fit, figsize=(11, 6.4), id_n: int = 3, title=None,
 
     # 3. scale-location
     sl = np.sqrt(np.abs(d.std_residuals))
-    ax_sl.scatter(d.fitted, sl, **pt)
+    ax_sl.scatter(d.fitted[keep], sl[keep], **pt)
     smoother(ax_sl, d.fitted, sl)
     _label_top(ax_sl, d.fitted, sl, np.where(infl, 0.0, sl), d.labels, id_n)
-    mark(ax_sl, d.fitted, sl)
-    ax_sl.set_ylim(0, max(float(np.nanmax(sl)) * 1.08, 1.0))
+    sly = (0.0, max(float(np.nanmax(sl[show])) * 1.08, 1.0))
+    ax_sl.set_ylim(*sly)
+    if zoom:
+        ax_sl.set_xlim(*fx)
+        mark(ax_sl, d.fitted, sl, (*fx, *sly))
+    else:
+        mark(ax_sl, d.fitted, sl)
     ax_sl.set_xlabel(d.fitted_label)
     ax_sl.set_ylabel(r"$\sqrt{|\mathrm{" + d.std_label.replace(" ", r"\ ") + "}|}$")
     ax_sl.set_title("Scale-Location", fontsize=11)
@@ -686,12 +733,15 @@ def model_plot(fit, figsize=(11, 6.4), id_n: int = 3, title=None,
     ax3.axhline(0, **ref)
     for yv in (-2, 2):
         ax3.axhline(yv, **{**ref, "color": CURVE_OK})
-    lim = _limited_scatter(ax3, d.fitted, st,
+    lim = _limited_scatter(ax3, d.fitted[show], st[show],
                            None if ylim is None else float(ylim),
-                           d.labels, id_n, st, pt)
+                           d.labels[show], id_n, st[show], pt)
     if ylim is None:
         lim = max(3.0, float(np.ceil(lim)))
     ax3.set_ylim(-lim, lim)
+    if zoom:
+        ax3.set_xlim(*fx)
+        mark(ax3, d.fitted, st, (*fx, -lim * 0.97, lim * 0.97))
     ticks = np.arange(-int(np.floor(lim)) + 1, int(np.floor(lim)))
     if ticks.size > 9:
         ticks = ticks[ticks % 2 == 0]
@@ -704,21 +754,24 @@ def model_plot(fit, figsize=(11, 6.4), id_n: int = 3, title=None,
     # 5. residuals vs leverage (Cook's distance has its own panel)
     h, sp = d.leverage, d.std_pearson
     lim4 = None if ylim is None else float(ylim) * 1.1
-    lim4 = _limited_scatter(ax4, h, sp, lim4, d.labels, id_n,
-                            np.where(infl, 0.0, d.cooks_distance), pt)
+    lim4 = _limited_scatter(ax4, h[show], sp[show], lim4, d.labels[show], id_n,
+                            np.where(infl, 0.0, d.cooks_distance)[show], pt)
     ax4.axhline(0, **ref)
     smoother(ax4, h, sp)
-    vis = infl & (np.abs(sp) <= lim4 * 0.97)      # beyond the axis: edge triangles
-    if vis.any():
-        ax4.scatter(h[vis], sp[vis], s=22, color=ALERT, zorder=4)
-        for xi, yi, lab in zip(h[vis], sp[vis], d.labels[vis]):
-            ax4.annotate(str(lab), (xi, yi), xytext=(4, 2), textcoords="offset points",
-                         fontsize=8, color=INK)
     ax4.set_ylim(-lim4, lim4)
     if ylim is not None:
         ax4.set_yticks(np.arange(-int(ylim), int(ylim) + 1))
-    hmax = max(float(np.nanmax(h)) * 1.05, 1e-3)
+    hmax = max(float(np.nanmax(h[show])) * 1.05, 1e-3)
     ax4.set_xlim(0, hmax)
+    if zoom:
+        mark(ax4, h, sp, (0.0, hmax, -lim4 * 0.97, lim4 * 0.97))
+    else:
+        vis = infl & (np.abs(sp) <= lim4 * 0.97)   # beyond the axis: edge triangles
+        mark4 = np.flatnonzero(vis)
+        for i in mark4:
+            ax4.scatter([h[i]], [sp[i]], s=22, color=ALERT, zorder=4)
+            ax4.annotate(str(d.labels[i]), (h[i], sp[i]), xytext=(4, 2),
+                         textcoords="offset points", fontsize=8, color=INK)
     ax4.set_xlabel("Leverage")
     ax4.set_ylabel("Standardized residuals")
     ax4.set_title("Residuals vs Leverage", fontsize=11)
@@ -751,9 +804,19 @@ def model_plot(fit, figsize=(11, 6.4), id_n: int = 3, title=None,
         _style(ax)
     fig.suptitle(title if title is not None else _model_title(fit),
                  fontsize=12, color=INK)
+    rect = None
+    if infl.any():
+        from matplotlib.lines import Line2D
+        fig.legend(handles=[Line2D([], [], ls="", marker="o", ms=5, color=ALERT)],
+                   labels=[f"influential (Cook's distance > F(0.5; p, n \u2212 p) = "
+                           f"{_cook_cut(d):.2g}): left out of the red lines"
+                           + ("; outside the axes as edge markers" if zoom else "")],
+                   loc="upper center", bbox_to_anchor=(0.5, 0.955), fontsize=8,
+                   frameon=False, handletextpad=0.3)
+        rect = (0, 0, 1, 0.95)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        fig.tight_layout()
+        fig.tight_layout(rect=rect)
     fig.flagged = flagged_points(fit)  # table of flagged observations
     fig.smooth_excluded = list(d.labels[infl])
     return fig

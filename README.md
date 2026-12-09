@@ -123,6 +123,11 @@ residual from the local fit stays small. With the default
 `smooth="robust"`, observations whose Cook's distance exceeds R's rule
 F(0.5; p, n − p) are therefore left out of the line. They stay in every
 panel, drawn in red and labelled, and `fig.smooth_excluded` lists them.
+The Residuals vs Fitted, Scale-Location, Studentized and Leverage panels
+then zoom to the other observations, so their pattern is readable; an
+influential point outside the zoomed axes is drawn as a red marker on the
+edge, labelled with its values. `ylim=None` keeps every point inside the
+axes instead.
 `smooth="lowess"` fits the line to every observation, as R's `plot.lm`;
 `smooth=None` draws no line.
 

@@ -109,7 +109,7 @@ mc.model_plot(lm, qq_line="45", linetype="solid", ylim=None, cook_ylim=None, id_
               title="Same model: 45° Q-Q line, axes fitted to all points");
 """)
 md(r"""
-**Why observation 119 is red.** Its Cook's distance is about 7, far above R's rule F(0.5; p, n − p) ≈ 0.7. With the default `smooth="robust"` it is left out of the red LOWESS lines, so they show the pattern of the other 119 residuals instead of bending towards it. The robustness iterations of LOWESS alone would not help here: a point that far out in x dominates its own neighbourhood, so its residual from the local fit stays small and it is never downweighted. The point itself stays in every panel, red and labelled. `smooth="lowess"` gives R's line through all points, for comparison:
+**Why observation 119 is red.** Its Cook's distance is about 7, far above R's rule F(0.5; p, n − p) ≈ 0.7. With the default `smooth="robust"` it is left out of the red LOWESS lines, so they show the pattern of the other 119 residuals instead of bending towards it. The robustness iterations of LOWESS alone would not help here: a point that far out in x dominates its own neighbourhood, so its residual from the local fit stays small and it is never downweighted. The panels also zoom to the other observations, so their pattern is readable; 119 stays visible as a red marker on the edge, labelled with its values (fitted value and residual, or leverage and residual). `ylim=None` shows every point inside the axes instead. `smooth="lowess"` gives R's line through all points, for comparison:
 """)
 code(r"""
 fig = mc.model_plot(lm, smooth="lowess", ylim=None, cook_ylim=None,

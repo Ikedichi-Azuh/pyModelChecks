@@ -543,6 +543,16 @@ def test_model_plot_robust_smoother_leaves_out_influential_points():
     red = [ln for ln in fig.axes[0].lines if np.size(ln.get_xdata()) > 2][0]
     assert np.max(red.get_xdata()) <= fitted_max + 1e-12    # does not run to 119
     assert np.min(red.get_ydata()) > -2                     # not pulled down to -8
+    # the axes zoom to the other observations; 119 stays as an edge marker
+    assert fig.axes[0].get_xlim()[1] < 6 and fig.axes[3].get_xlim()[1] < 6
+    assert fig.axes[2].get_xlim()[1] < 6 and fig.axes[4].get_xlim()[1] < 0.05
+    assert fig.axes[0].get_ylim()[0] > -4
+    assert any("119 (" in t.get_text() for t in fig.axes[0].texts)
+    plt.close(fig)
+
+    plt.close(fig)
+    fig = mc.model_plot(lm, ylim=None)           # ylim=None: every point inside the axes
+    assert fig.axes[0].get_xlim()[1] > 10 and fig.axes[4].get_xlim()[1] > 0.2
     plt.close(fig)
 
     fig = mc.model_plot(lm, smooth="lowess")     # as R's plot.lm: all points
