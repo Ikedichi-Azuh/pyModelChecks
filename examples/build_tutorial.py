@@ -106,7 +106,7 @@ mc.model_plot(lm, qq_line="45", linetype="solid", ylim=None, cook_ylim=None, id_
               title="Same model: 45° Q-Q line, axes fitted to all points");
 """)
 md(r"""
-For a GLM the x-axis is the linear predictor and the residuals are deviance residuals, as in R. The panels still say *standardized residuals*: standardized deviance residuals in the Q-Q and Scale-Location panels, standardized Pearson residuals in the leverage panel. The studentized panel shows likelihood residuals, as R's `rstudent()` does for a `glm`, with the dispersion fixed at 1 for Poisson and binomial models. The Q-Q plot is exploratory here: normality of the residuals is not a GLM assumption, so read departures in light of the response distribution. The array interface (`sm.GLM(y, X)`) gives the same numbers for every panel, with observations labelled 0 to n−1 instead of the DataFrame index:
+For a GLM the x-axis is the linear predictor and the residuals are deviance residuals, as in R. The panels still say *standardized residuals*: standardized deviance residuals in the Q-Q and Scale-Location panels, standardized Pearson residuals in the leverage panel. The studentized panel shows likelihood residuals, as R's `rstudent()` does for a `glm`, with the dispersion fixed at 1 for Poisson and binomial models. The Q-Q plot is exploratory here: normality of the residuals is not a GLM assumption, so read departures in light of the response distribution.
 """)
 code(r"""
 rng = np.random.default_rng(102)
@@ -116,8 +116,12 @@ d_od["count"] = rng.negative_binomial(1.5, 1.5 / (1.5 + mu_od))   # overdisperse
 
 fit_od = smf.glm("count ~ x", data=d_od, family=sm.families.Poisson()).fit()
 
-mc.model_plot(fit_od, title="Poisson GLM on overdispersed data (formula)")
-
+mc.model_plot(fit_od, title="Poisson GLM on overdispersed data");
+""")
+md(r"""
+The same model fitted with the array interface (`sm.GLM(y, X)`) gives identical diagnostics; only the point labels differ (0 to n−1 instead of the DataFrame index). This cell draws no plot, it only compares the numbers behind the six panels:
+""")
+code(r"""
 X_od = sm.add_constant(d_od.x.to_numpy())
 fit_od_arr = sm.GLM(d_od["count"].to_numpy(), X_od, family=sm.families.Poisson()).fit()
 
