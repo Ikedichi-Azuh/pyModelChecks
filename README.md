@@ -469,4 +469,4 @@ The classic diagnostics follow the conventions of R's `plot.lm()`,
 `rstandard()`, `rstudent()` and `cooks.distance()`, the variograms those of
 gstat, and the variance inflation factors those of `car::vif()`.
 pyModelChecks is released under the GNU General Public License v3 or later;
-see `LICENSE`.
+see [LICENSE](https://github.com/Ikedichi-Azuh/pyModelChecks/blob/main/LICENSE).
