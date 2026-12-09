@@ -185,6 +185,9 @@ def added_variable_plot(fit, ncols: int = 3, figsize=None, title=None, id_n: int
 
     X, names, beta, groups, rw, w, eta = _design(fit)
     z = eta + rw                                   # working response
+    y_name = getattr(fit.model, "endog_names", None)   # as car::avPlots: "y | others"
+    if not isinstance(y_name, str) or not y_name:
+        y_name = "response"
     sw = np.sqrt(w)
     coefs = [j for cols in groups.values() for j in cols]
     fig, axes = _grid(len(coefs), ncols, figsize)
@@ -204,7 +207,7 @@ def added_variable_plot(fit, ncols: int = 3, figsize=None, title=None, id_n: int
         _label_top(ax, ex, ey, np.abs(ex) * np.abs(ey - beta[j] * ex) + np.abs(ex),
                    labels, id_n)
         ax.set_xlabel(f"{names[j]} | others")
-        ax.set_ylabel("response | others")
+        ax.set_ylabel(f"{y_name} | others")
         ax.set_title(f"Added variable: {names[j]}  (slope {beta[j]:.3g})", fontsize=10)
         _style(ax)
     fig.suptitle(title if title is not None else _model_title(fit), fontsize=12, color=INK)

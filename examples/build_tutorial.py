@@ -207,7 +207,7 @@ fit_dq = smf.ols("y ~ x + z + habitat", dq).fit()
 mc.partial_residual_plot(fit_dq);
 """)
 md(r"""
-The red curve bends away from the straight line for x (the missing x² term), while z and habitat look fine. An **added-variable plot**, as R's `car::avPlots()`, shows each coefficient as the slope of a scatter plot after removing the other predictors from both the response and that predictor, which makes the observations driving a coefficient easy to spot:
+The red curve bends away from the straight line for x (the missing x² term), while z and habitat look fine. An **added-variable plot**, as R's `car::avPlots()`, shows each coefficient as the slope of a scatter plot after removing the other predictors from both the response and that predictor, which makes the observations driving a coefficient easy to spot. The axes read `y | others` and `x | others`: what is left of the response and of that predictor after regressing each on all the *other* predictors in the model:
 """)
 code(r"""
 mc.added_variable_plot(lm);
