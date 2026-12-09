@@ -22,7 +22,7 @@ def _design(fit):
     if name in {"GLS", "GLSAR"}:
         raise NotImplementedError("not available for GLS/GLSAR")
     X = np.asarray(model.exog, float)
-    names = list(model.exog_names)
+    names = list(model.exog_names)[:np.asarray(model.exog).shape[1]]
     k = X.shape[1]
     beta = np.asarray(fit.params, float)[:k]
     eta = X @ beta
@@ -38,7 +38,7 @@ def _design(fit):
         else:   # discrete: working residual (y - mu) * d eta / d mu
             mu = np.asarray(fit.predict(), float)
             y = np.asarray(model.endog, float)
-            if name == "Poisson":
+            if name in {"Poisson", "NegativeBinomial", "NegativeBinomialP"}:   # log link
                 rw = (y - mu) / mu
             else:  # Logit / Probit
                 dmu = (mu * (1 - mu)) if name == "Logit" else stats.norm.pdf(eta)

@@ -140,6 +140,16 @@ def _with_const(Z):
 
 
 def _glm_residuals(fit):
+    """Deviance residuals, also for discrete models (e.g. NegativeBinomial),
+    which statsmodels does not provide them for."""
+    from .model_plot import model_diagnostics
+
+    try:
+        d = model_diagnostics(fit)
+        if d.resid_label.startswith("Deviance"):
+            return np.asarray(d.residuals, float)
+    except Exception:
+        pass
     r = getattr(fit, "resid_deviance", None)
     if r is None:
         r = getattr(fit, "resid_dev", None)

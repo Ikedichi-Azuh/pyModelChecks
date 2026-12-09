@@ -119,7 +119,12 @@ def influence_measures(fit, flags=False):
     xxi = np.linalg.pinv(R.T @ R)
     df_res = n - p
     s = np.sqrt(np.sum(e**2) / df_res)
-    si = np.sqrt(np.clip((np.sum(e**2) - e**2 / omh) / (df_res - 1), 1e-300, None))
+    # leave-one-out sigma, as R's lm.influence()$sigma. For an extreme GLM
+    # observation the approximation can go negative; R then gives NaN for
+    # DFBETAS, DFFITS and COVRATIO of that observation, and so do we
+    s2i = (np.sum(e**2) - e**2 / omh) / (df_res - 1)
+    with np.errstate(invalid="ignore"):
+        si = np.where(s2i > 0, np.sqrt(np.clip(s2i, 0, None)), np.nan)
     dfbeta = (Xw @ xxi) * (e / omh)[:, None]
     dfbetas = dfbeta / np.outer(si, np.sqrt(np.diag(xxi)))
     dffit = e * np.sqrt(h) / (si * omh)
@@ -129,7 +134,7 @@ def influence_measures(fit, flags=False):
     else:
         cook = (e / (s * omh)) ** 2 * h / p
 
-    names = [str(c) for c in fit.model.exog_names]
+    names = [str(c) for c in fit.model.exog_names][:Xw.shape[1]]   # NB: no alpha
     names = ["intercept" if c in ("Intercept", "const") else c for c in names]
     cols = [f"dfb_{c}" for c in names]
     labels = _row_labels(fit, n)

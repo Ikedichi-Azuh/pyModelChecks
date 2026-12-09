@@ -30,4 +30,4 @@ __all__ = [
     "model_plot", "model_tests", "numerical_checks", "partial_residual_plot",
     "predictor_plot", "residual_variogram", "vif",
 ]
-__version__ = "0.1.1"
+__version__ = "0.1.2"

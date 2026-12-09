@@ -134,7 +134,7 @@ def condition_indices(fit):
     import pandas as pd
 
     X = np.asarray(fit.model.exog, float)
-    names = [str(c) for c in fit.model.exog_names]
+    names = [str(c) for c in fit.model.exog_names][:X.shape[1]]   # NB: no alpha
     Xs = X / np.linalg.norm(X, axis=0)
     _, sv, vt = np.linalg.svd(Xs, full_matrices=False)
     phi = (vt.T ** 2) / sv**2                 # coefficient x dimension

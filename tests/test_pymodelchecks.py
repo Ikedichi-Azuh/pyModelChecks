@@ -630,3 +630,29 @@ def test_dfbetas_plot_panels_zoom_single_term_and_hover():
 
     with pytest.raises(ValueError, match="unknown term"):
         mc.dfbetas_plot(fit, terms="w")
+
+
+def test_discrete_negative_binomial_matches_glm_at_estimated_alpha():
+    # offset model, as R's glm.nb(y ~ x + offset(log(hours)))
+    rng = np.random.default_rng(31)
+    n = 80
+    d = pd.DataFrame({"x": rng.normal(size=n), "g": rng.choice(list("abc"), n),
+                      "hours": rng.uniform(50, 500, n)})
+    mu = d.hours / 100 * np.exp(0.3 * d.x)
+    d["y"] = rng.negative_binomial(3, 3 / (3 + mu))
+    off = np.log(d.hours)
+    nb = smf.negativebinomial("y ~ x + g", d, offset=off).fit(disp=0, maxiter=200)
+    glm = smf.glm("y ~ x + g", d, offset=off,
+                  family=sm.families.NegativeBinomial(alpha=nb.params["alpha"])).fit()
+    a, b = mc.influence_measures(nb), mc.influence_measures(glm)
+    assert list(a.columns) == list(b.columns)              # no column for alpha
+    np.testing.assert_allclose(a.to_numpy(), b.to_numpy(), rtol=1e-3, atol=1e-4)
+    da, db = mc.model_diagnostics(nb), mc.model_diagnostics(glm)
+    np.testing.assert_allclose(da.studentized, db.studentized, rtol=1e-3, atol=1e-4)
+    ta, tb = mc.model_tests(nb), mc.model_tests(glm)       # deviance residuals for both
+    np.testing.assert_allclose(ta["statistic"], tb["statistic"], rtol=1e-3)
+    pa = mc.partial_residual_plot(nb).partial_residuals
+    pb = mc.partial_residual_plot(glm).partial_residuals
+    np.testing.assert_allclose(pa.to_numpy(), pb.to_numpy(), rtol=1e-3, atol=1e-4)
+    assert mc.condition_indices(nb).shape[1] == 1 + 4       # index + 4 coefficients
+    mc.added_variable_plot(nb)

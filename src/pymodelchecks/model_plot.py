@@ -67,7 +67,23 @@ def _working_weights(fit, name, is_glm) -> np.ndarray:
     if name == "Probit":
         eta = np.asarray(fit.fittedvalues, float)
         return stats.norm.pdf(eta) ** 2 / np.clip(mu * (1 - mu), 1e-300, None)
+    if name in {"NegativeBinomial", "NegativeBinomialP"}:
+        # log link: W = mu^2 / Var(y), Var(y) = mu + alpha * mu^power
+        alpha, power = _nb_alpha_power(fit)
+        return mu**2 / (mu + alpha * mu**power)
     raise NotImplementedError(f"no working weights for {name}")
+
+
+def _nb_alpha_power(fit):
+    model = fit.model
+    alpha = float(np.asarray(fit.params, float)[-1])
+    if type(model).__name__ == "NegativeBinomial":
+        power = {"nb2": 2.0, "nb1": 1.0, "geometric": 2.0}[model.loglike_method]
+        if model.loglike_method == "geometric":
+            alpha = 1.0
+    else:
+        power = float(model.parameterization)
+    return alpha, power
 
 
 def _nb_diagnostics(fit) -> ModelDiagnostics:
@@ -110,6 +126,12 @@ def _nb_diagnostics(fit) -> ModelDiagnostics:
     std_p = pear / np.sqrt(one_minus_h)
     cooks = std_p**2 * h / (p * one_minus_h)
     stud = np.sign(resid) * np.sqrt(resid**2 + h * pear**2 / one_minus_h)
+    # as R's rstudent() for glm.nb: divided by the leave-one-out sigma
+    # (only binomial and Poisson keep the dispersion fixed at 1)
+    n = h.shape[0]
+    disp_i = (np.sum(resid**2) - resid**2 / one_minus_h) / max(n - p - 1, 1)
+    with np.errstate(invalid="ignore"):
+        stud = stud / np.where(disp_i > 0, np.sqrt(np.clip(disp_i, 0, None)), np.nan)
     std_label = "Standardized residuals"
     return ModelDiagnostics(
         X @ beta + np.log(mu / np.exp(X @ beta)), resid, std, std_p, h, cooks,
@@ -266,12 +288,17 @@ def _smooth_excluded(d, smooth):
 
 def _outlier_mask(fit, d, alpha=0.05):
     """Bonferroni outlier test on the studentized residuals, as R's
-    car::outlierTest(): t with n - p - 1 df for linear models, normal for
-    GLMs; an outlier if n * p-value < alpha."""
+    car::outlierTest(): t with n - p - 1 df for linear and negative binomial
+    models, normal for other GLMs; an outlier if n * p-value < alpha."""
     st = np.asarray(d.studentized, float)
     n = st.shape[0]
     a = np.abs(np.nan_to_num(st))
-    if type(fit.model).__name__ in {"OLS", "WLS", "GLS", "GLSAR"}:
+    name = type(fit.model).__name__
+    fam = type(getattr(fit.model, "family", None)).__name__
+    # car::outlierTest(): t for lm and for glm.nb (class "negbin"), normal
+    # for other glm fits
+    if (name in {"OLS", "WLS", "GLS", "GLSAR", "NegativeBinomial", "NegativeBinomialP"}
+            or fam == "NegativeBinomial"):
         p = 2 * stats.t.sf(a, max(n - d.n_params - 1, 1))
     else:
         p = 2 * stats.norm.sf(a)

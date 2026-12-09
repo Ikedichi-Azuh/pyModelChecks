@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "pyModelChecks"
-version = "0.1.1"
+version = "0.1.2"
 description = "Classic regression diagnostics for Python: R-style model plots, flagged observations, residuals vs predictors, ACF/PACF and variograms"
 readme = "README.md"
 maintainers = [{ name = "Ikedichi" }]

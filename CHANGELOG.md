@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.2 (2026-12-09)
+
+Found by comparing a Poisson and a negative binomial model with offset against R (`glm`, `glm.nb`, `car`, `tseries`):
+
+- Discrete negative binomial models (`smf.negativebinomial`) now work in `influence_measures()`, `influence_plot()`, `dfbetas_plot()`, `partial_residual_plot()`, `added_variable_plot()` and `condition_indices()`, and give the same values as R's `glm.nb()`.
+- Their studentized residuals are divided by the leave-one-out sigma, as R's `rstudent()` for `glm.nb`, and the outlier test uses the t distribution, as `car::outlierTest()` does for `glm.nb`.
+- `model_tests()` uses deviance residuals for discrete negative binomial models (it used Pearson residuals).
+- When the leave-one-out dispersion of an extreme GLM observation is negative, DFBETAS, DFFITS and COVRATIO are `NaN` for that observation, as in R (they were huge finite numbers).
+
 ## 0.1.1 (2026-12-09)
 
 - README: images and links use full GitHub URLs, so the figures show on PyPI. No code changes.
