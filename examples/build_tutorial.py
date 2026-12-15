@@ -19,7 +19,7 @@ def code(s):
 
 
 md(r"""
-# pyModelChecks tutorial: classic regression diagnostics in Python
+# pyModelChecks tutorial: regression diagnostics in Python
 
 This notebook walks through everything pyModelChecks does, with worked examples:
 
@@ -27,8 +27,9 @@ This notebook walks through everything pyModelChecks does, with worked examples:
 * `flagged_points()`: the observations those plots point to
 * `predictor_plot()`: residuals against each predictor
 * `autocorr_plot()`: ACF, PACF and variograms for temporal and spatial autocorrelation
+* `simulate_residuals()` and its tests and plots: simulation-based residuals for GLMs, mixed models and GAMs
 
-These are classic diagnostics: they use the usual residuals of the fitted model, and nothing is simulated. They work for OLS, WLS, GLS, GLSAR, GLMs and the discrete count/binary models, fitted with formulas or with arrays.
+Most sections are classic diagnostics: they use the usual residuals of the fitted model, and nothing is simulated. They work for OLS, WLS, GLS, GLSAR, GLMs and the discrete count/binary models, fitted with formulas or with arrays. The last section adds simulation-based (quantile) residuals, following the method of the R package DHARMa.
 
 At the end there is a cheat sheet.
 """)
@@ -436,6 +437,147 @@ mc.binary_diagnostics(logit_quad)
 md(r"""
 The straight-line model misses the curve: the lowest bin sits above the diagonal, the middle bins below it, and Hosmer-Lemeshow is clearly significant; with the x² term the points follow the diagonal and the Brier score drops.
 
+""")
+md(r"""
+## 21. Simulation-based residuals: `simulate_residuals()`
+
+For count, binary and mixed models, classic residuals have patterns even when the model is right, which makes them hard to read. Simulation-based residuals avoid this:
+
+1. simulate many new data sets from the fitted model (250 by default);
+2. for each observation, find where the observed value falls among its simulated values;
+3. that position, between 0 and 1, is the **scaled residual**.
+
+If the model is correct, the scaled residuals are uniform between 0 and 1, whatever the response distribution. The method is that of the R package [DHARMa](https://CRAN.R-project.org/package=DHARMa) by Florian Hartig (pyModelChecks follows version 0.5.1; it is an independent implementation, so results can differ from R). Please cite DHARMa when you use these functions.
+
+### Overdispersion: Poisson vs negative binomial
+
+`mc.example_data()` simulates data with known problems. Here the counts are overdispersed, so a Poisson GLM is wrong:
+""")
+code(r"""
+d = mc.example_data(sample_size=250, overdispersion=1.5, family="poisson", seed=123)
+
+pois = smf.glm("observedResponse ~ Environment1", data=d,
+               family=sm.families.Poisson()).fit()
+res_pois = mc.simulate_residuals(pois, seed=1)
+mc.simulated_residual_plot(res_pois)
+plt.show()
+""")
+md(r"""
+Left: the QQ plot of the scaled residuals against the uniform distribution, with the uniformity (KS), dispersion and outlier tests. Right: residuals against the rank-transformed predictions, with the 0.25, 0.5 and 0.75 quantile curves, red where they deviate. Here everything is red: the residuals pile up at 0 and 1, the typical sign of overdispersion. The dispersion test confirms it:
+""")
+code(r"""
+mc.dispersion_test(res_pois)
+""")
+md(r"""
+A negative binomial model allows extra variance:
+""")
+code(r"""
+nb = smf.negativebinomial("observedResponse ~ Environment1", data=d).fit(disp=0)
+res_nb = mc.simulate_residuals(nb, seed=1)
+mc.simulated_residual_plot(res_nb)
+plt.show()
+""")
+md(r"""
+The QQ plot and the quantile curves are fine now. The dispersion test is still mildly significant: `example_data()` creates the overdispersion with log-normal noise, which a negative binomial distribution only approximates. A small, significant deviation like this is common; judge it by its size (here a dispersion ratio of about 2.6 instead of about 60 for the Poisson model) and by the plots.
+""")
+md(r"""
+### All standard tests at once
+
+`mc.residual_tests(res)` runs the uniformity, dispersion, outlier and zero-inflation tests and draws the plot. Each test is also available on its own, for example `mc.zero_inflation_test(res)` or `mc.outlier_test(res)`.
+""")
+code(r"""
+_ = mc.residual_tests(res_nb, plot=False)
+""")
+md(r"""
+### Zero-inflation
+
+Data with extra zeros, fitted with a plain Poisson model. The zero-inflation test compares the observed number of zeros with the simulated ones:
+""")
+code(r"""
+dz = mc.example_data(sample_size=300, zero_inflation=0.4, family="poisson", seed=7)
+pois_z = smf.glm("observedResponse ~ Environment1", data=dz,
+                 family=sm.families.Poisson()).fit()
+zi = mc.zero_inflation_test(mc.simulate_residuals(pois_z, seed=1), plot=True)
+plt.show()
+zi
+""")
+md(r"""
+### Mixed models
+
+Grouped data with a random intercept. A GLM that ignores the groups is overdispersed; residuals against the group show which groups are off. `MixedLM` and `BinomialBayesMixedGLM` / `PoissonBayesMixedGLM` are simulated conditionally on the fitted random effects by default, as in DHARMa; `conditional=False` simulates new random effects.
+""")
+code(r"""
+dg = mc.example_data(sample_size=300, family="gaussian", num_groups=10,
+                     random_effect_variance=2, seed=3)
+lm_g = smf.ols("observedResponse ~ Environment1", data=dg).fit()
+res_lm = mc.simulate_residuals(lm_g, seed=1)
+mc.simulated_residual_vs_plot(res_lm, form=dg["group"])
+plt.show()
+""")
+code(r"""
+mm = smf.mixedlm("observedResponse ~ Environment1", data=dg, groups=dg["group"]).fit()
+res_mm = mc.simulate_residuals(mm, seed=1)
+mc.simulated_residual_plot(res_mm)
+plt.show()
+""")
+md(r"""
+### Temporal autocorrelation
+
+The Nile flow, fitted with a straight line over time: the Durbin-Watson test on the scaled residuals finds autocorrelation. The ACF panel shows the spikes beyond the 95% bounds in red.
+""")
+code(r"""
+from statsmodels.datasets import nile
+
+nile_df = nile.load_pandas().data.rename(columns={"volume": "flow"})
+nile_df["time"] = np.arange(len(nile_df))
+
+lm_nile = smf.ols("flow ~ time", data=nile_df).fit()
+mc.temporal_autocorrelation_test(mc.simulate_residuals(lm_nile, seed=1),
+                                 time=nile_df["time"], plot=True)
+plt.show()
+""")
+md(r"""
+A model with AR(1) errors (`GLSAR`) accounts for it. For models with correlated errors, the residuals are **rotated** with the fitted covariance before the test, so that they are independent if the model is right:
+""")
+code(r"""
+X = sm.add_constant(nile_df["time"].to_numpy(float))
+ar1 = sm.GLSAR(nile_df["flow"].to_numpy(float), X, rho=1).iterative_fit(maxiter=100)
+mc.temporal_autocorrelation_test(mc.simulate_residuals(ar1, seed=1),
+                                 time=nile_df["time"], plot=True)
+plt.show()
+""")
+md(r"""
+### Spatial autocorrelation
+
+Moran's I on the scaled residuals, with a map of the scaled residuals (red for residuals near 0, blue for residuals near 1). Neighbouring points with the same colour mean spatial autocorrelation:
+""")
+code(r"""
+rng = np.random.default_rng(21)
+n = 150
+xy = rng.uniform(0, 10, size=(n, 2))
+field = np.linalg.cholesky(np.exp(-cdist(xy, xy) / 2) + 1e-8 * np.eye(n)) @ rng.normal(size=n)
+ds = pd.DataFrame({"x": xy[:, 0], "y": xy[:, 1], "z": rng.normal(size=n)})
+ds["resp"] = 1 + 0.5 * ds.z + field + rng.normal(scale=0.3, size=n)
+
+lm_s = smf.ols("resp ~ z", data=ds).fit()
+mc.spatial_autocorrelation_test(mc.simulate_residuals(lm_s, seed=1),
+                                x=ds.x, y=ds.y, plot=True)
+plt.show()
+""")
+md(r"""
+### Your own simulations
+
+For models pyModelChecks cannot simulate from, such as Bayesian models, pass the simulations yourself: an (n, n_sim) array, for example posterior predictive draws.
+""")
+code(r"""
+mu = pois.predict()
+rng = np.random.default_rng(5)
+sims = rng.poisson(mu[:, None], size=(len(mu), 250))
+res_own = mc.create_simulated_residuals(sims, d["observedResponse"], mu,
+                                        integer_response=True)
+mc.dispersion_test(res_own)
+""")
+md(r"""
 # Cheat sheet
 
 | Question | Function |
@@ -454,6 +596,27 @@ The straight-line model misses the curve: the lowest bin sits above the diagonal
 | Temporal autocorrelation | `mc.autocorr_plot(fit, time=...)` |
 | Spatial autocorrelation | `mc.autocorr_plot(fit, variogram=True, coords=...)` |
 | Variogram numbers without a plot | `mc.residual_variogram(residuals, coords, method)` |
+
+**Simulation-based residuals** (method of the R package DHARMa)
+
+| Question | Function |
+|---|---|
+| Is my GLM / mixed model / GAM OK overall? | `res = mc.simulate_residuals(fit)` then `mc.simulated_residual_plot(res)` |
+| Uniform residuals? | `mc.uniformity_test(res)`, `mc.uniform_qq_plot(res)` |
+| More (or less) variance than the model allows? | `mc.dispersion_test(res)` |
+| Too many zeros? | `mc.zero_inflation_test(res)` |
+| Observations outside all simulations? | `mc.outlier_test(res)` |
+| Wrong functional form or changing spread? | `mc.quantile_test(res, predictor=x)`, `mc.simulated_residual_vs_plot(res, form=x)` |
+| Problems within groups or factor levels? | `mc.categorical_test(res, group)`, `mc.recalculate_residuals(res, group=group)` |
+| All standard tests at once | `mc.residual_tests(res)` |
+| Temporal autocorrelation | `mc.temporal_autocorrelation_test(res, time=t, plot=True)` |
+| Spatial autocorrelation | `mc.spatial_autocorrelation_test(res, x=x, y=y, plot=True)` |
+| Phylogenetic autocorrelation | `mc.phylogenetic_autocorrelation_test(res, correlation_matrix)` |
+| My own statistic | `mc.generic_test(res, function)` |
+| My own simulations or a Bayesian model | `mc.create_simulated_residuals(sims, observed, fitted)` |
+| Test data with known problems | `mc.example_data(...)` |
+
+A significant test says the model and the data disagree; whether that matters depends on your question and the size of the effect. With large data sets tiny deviations become significant, so always look at the plots too.
 """)
 
 # number the "## N." headings in order

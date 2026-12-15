@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "pyModelChecks"
-version = "0.1.2"
-description = "Classic regression diagnostics for Python: R-style model plots, flagged observations, residuals vs predictors, ACF/PACF and variograms"
+version = "0.2.0"
+description = "A Python toolkit for regression diagnostics: classical R-style checks and simulation-based residuals"
 readme = "README.md"
 maintainers = [{ name = "Ikedichi" }]
 requires-python = ">=3.10"
@@ -40,7 +40,7 @@ Issues = "https://github.com/Ikedichi-Azuh/pyModelChecks/issues"
 Changelog = "https://github.com/Ikedichi-Azuh/pyModelChecks/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
-test = ["pytest>=7"]
+test = ["pytest>=7", "pygam", "python-gls"]
 examples = ["jupyter"]
 
 [tool.hatch.build.targets.sdist]

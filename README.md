@@ -4,7 +4,7 @@
 [![License: GPL v3+](https://img.shields.io/badge/license-GPL%20(%E2%89%A5%203)-blue.svg)](https://github.com/Ikedichi-Azuh/pyModelChecks/blob/main/LICENSE)
 [![Python ≥ 3.10](https://img.shields.io/badge/python-%E2%89%A5%203.10-blue.svg)](https://github.com/Ikedichi-Azuh/pyModelChecks/blob/main/pyproject.toml)
 
-**Classic regression diagnostics for Python, in one call each.**
+**A Python toolkit for regression diagnostics: classical R-style checks and simulation-based residuals, in one call each.**
 
 * `model_plot()`: R-style diagnostic plots for linear models and GLMs
   (residuals vs fitted, Q-Q, scale-location, studentized residuals,
@@ -23,6 +23,9 @@
   `numerical_checks()` for convergence, rank deficiency and conditioning
 * `binary_diagnostics()`: calibration plot, Hosmer-Lemeshow test, Brier
   score and separation for logistic and probit models
+* `simulate_residuals()` and its tests and plots: simulation-based
+  (quantile) residuals for GLMs, mixed models and GAMs, following the
+  method of the R package DHARMa
 
 They work with statsmodels OLS, WLS, GLS, GLSAR, GLMs and discrete
 count/binary models, fitted with formulas or with arrays. The results agree
@@ -49,6 +52,28 @@ fig.flagged                 # observations worth a closer look
 mc.predictor_plot(fit)
 mc.autocorr_plot(fit, time=df["date"])
 ```
+
+### Using pyModelChecks from R
+
+You can call pyModelChecks from R Markdown or Quarto through
+[reticulate](https://rstudio.github.io/reticulate/) (version 1.41 or later).
+Put this in the setup chunk, before the first `python` chunk:
+
+```r
+# Ignore any Python chosen elsewhere (RStudio's Global Options, .Renviron,
+# an activated venv), which would override py_require()
+Sys.unsetenv(c("RETICULATE_PYTHON", "RETICULATE_PYTHON_ENV",
+               "RETICULATE_PYTHON_FALLBACK", "VIRTUAL_ENV"))
+Sys.setenv(RETICULATE_USE_MANAGED_VENV = "yes")
+library(reticulate)
+py_require("pymodelchecks")
+```
+
+reticulate then builds a Python environment with pyModelChecks and its
+dependencies; the first knit takes a minute or two. In the `python` chunks,
+`import pymodelchecks as mc` works as usual, and R objects are available as
+`r.name`. If knitting fails with `ModuleNotFoundError`, clear the interpreter
+under RStudio's **Tools > Global Options > Python**, restart R and knit again.
 
 ## Classic R-style diagnostics: `model_plot()`
 
@@ -417,6 +442,68 @@ depends on the number and placement of the bins, has little power in small
 samples and flags trivial differences in large ones: use it alongside the
 plot and the other measures, not on its own.
 
+## Simulation-based residuals: `simulate_residuals()`
+
+For GLMs, mixed models, GAMs and models with correlated errors, classic
+residuals are hard to read. `simulate_residuals()` simulates new data from
+the fitted model and turns each observation into a scaled (quantile)
+residual between 0 and 1, which is uniform if the model is correct, whatever
+the response distribution. The method is that of the R package DHARMa
+(see [Based on DHARMa](#based-on-dharma)).
+
+```python
+import pymodelchecks as pmc
+
+res = pmc.simulate_residuals(model, n_sim=250, seed=1)
+pmc.simulated_residual_plot(res)          # QQ plot + residuals vs predicted
+pmc.dispersion_test(res)
+pmc.zero_inflation_test(res)
+pmc.outlier_test(res)
+pmc.temporal_autocorrelation_test(res, time=t)
+pmc.spatial_autocorrelation_test(res, x=x, y=y)
+```
+
+![Simulated residual diagnostics](https://raw.githubusercontent.com/Ikedichi-Azuh/pyModelChecks/main/docs/simulated_residual_plot.png)
+
+Supported models: statsmodels GLM, GLMGam, OLS/WLS, GLS, GLSAR, BetaModel,
+count and binary models, zero-inflated models, MixedLM and Bayesian mixed
+GLMs, pyGAM, and python-gls `GLS`. For any other model, pass your own
+simulations (for example posterior predictive draws) to
+`create_simulated_residuals()`.
+
+| Function | What it checks |
+|---|---|
+| `uniformity_test()` | overall distribution (Kolmogorov-Smirnov) |
+| `dispersion_test()` | over- or underdispersion |
+| `zero_inflation_test()` | more zeros than the model expects |
+| `outlier_test()` | observations outside all simulations |
+| `quantile_test()` | residual quantiles against predictions |
+| `categorical_test()` | residuals within the levels of a factor |
+| `temporal_autocorrelation_test()` | Durbin-Watson test, residuals over time and ACF |
+| `spatial_autocorrelation_test()` | Moran's I and a residual map |
+| `phylogenetic_autocorrelation_test()` | Moran's I on a phylogenetic distance matrix |
+| `generic_test()` | any summary statistic you define |
+| `residual_tests()` | uniformity, dispersion, outliers and zero-inflation at once |
+
+In the autocorrelation plot, ACF spikes beyond the 95% bounds are drawn in
+red:
+
+![Temporal autocorrelation](https://raw.githubusercontent.com/Ikedichi-Azuh/pyModelChecks/main/docs/temporal_residual_plot.png)
+
+### Based on DHARMa
+
+These functions are an independent Python implementation of the method of
+the R package [DHARMa](https://CRAN.R-project.org/package=DHARMa) by Florian
+Hartig, following DHARMa version 0.5.1. They are not DHARMa itself and are
+not coordinated with it: results can differ from R, and the plots follow
+pyModelChecks' own choices. If you use them, please cite DHARMa:
+
+> Hartig, F. DHARMa: Residual Diagnostics for Hierarchical (Multi-Level /
+> Mixed) Regression Models. R package, https://CRAN.R-project.org/package=DHARMa
+
+and Dunn, P. K. & Smyth, G. K. (1996). Randomized quantile residuals.
+*Journal of Computational and Graphical Statistics* 5, 236-244.
+
 ## Checked against R
 
 `tests/test_r_reference.py` compares pyModelChecks with R 4.3 on the same data
@@ -467,6 +554,8 @@ pyModelChecks is maintained by Ikedichi.
 
 The classic diagnostics follow the conventions of R's `plot.lm()`,
 `rstandard()`, `rstudent()` and `cooks.distance()`, the variograms those of
-gstat, and the variance inflation factors those of `car::vif()`.
+gstat, and the variance inflation factors those of `car::vif()`. The
+simulation-based residuals follow the method of the R package DHARMa by
+Florian Hartig; see [Based on DHARMa](#based-on-dharma).
 pyModelChecks is released under the GNU General Public License v3 or later;
 see [LICENSE](https://github.com/Ikedichi-Azuh/pyModelChecks/blob/main/LICENSE).
