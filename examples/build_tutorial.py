@@ -19,7 +19,7 @@ def code(s):
 
 
 md(r"""
-# pyModelChecks tutorial: classic regression diagnostics in Python
+# pyModelChecks tutorial: regression diagnostics in Python
 
 This notebook walks through everything pyModelChecks does, with worked examples:
 

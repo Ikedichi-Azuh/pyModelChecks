@@ -1,4 +1,4 @@
-"""pyModelChecks: classic regression diagnostics for Python.
+"""pyModelChecks: regression diagnostics for Python, classic and simulation-based.
 
 R-style diagnostic plots for statsmodels linear models and GLMs, a table of
 flagged observations, residuals against each predictor, and residual
