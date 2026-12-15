@@ -39,3 +39,17 @@ mc.autocorr_plot(smf.ols("y ~ x", sp).fit(), variogram=True,
                  coords=sp[["lon", "lat"]], seed=1,
                  title="Linear model on spatially autocorrelated data").savefig(
     "docs/autocorr_plot.png", dpi=100, bbox_inches="tight")
+
+# simulated residuals: the same overdispersed counts, Poisson (bad) vs negative binomial (good)
+import matplotlib.pyplot as plt
+import statsmodels.api as sm
+
+rng = np.random.default_rng(2)
+x = rng.uniform(-1, 1, 250)
+mu = np.exp(1 + 0.8 * x)
+dc = pd.DataFrame({"x": x, "y": rng.poisson(rng.gamma(2, mu / 2))})
+for name, fit in [("residuals_poisson", smf.glm("y ~ x", dc, family=sm.families.Poisson()).fit()),
+                  ("residuals_negbin", smf.negativebinomial("y ~ x", dc).fit(disp=0))]:
+    mc.simulated_residual_plot(mc.simulate_residuals(fit, seed=1))
+    plt.savefig(f"docs/{name}.png", dpi=110, bbox_inches="tight")
+    plt.close("all")

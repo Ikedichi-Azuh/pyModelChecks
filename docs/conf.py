@@ -65,7 +65,7 @@ html_theme_options = {
     "navbar_center": ["navbar-nav"],
     "navbar_end": ["navbar-icon-links"],
     "navbar_persistent": ["search-button"],
-    "header_links_before_dropdown": 7,
+    "header_links_before_dropdown": 8,
     "show_toc_level": 2,
     "navigation_with_keys": False,
     "secondary_sidebar_items": ["page-toc"],
@@ -76,3 +76,11 @@ html_theme_options = {
 html_context = {"default_mode": "light"}
 html_sidebars = {"index": [], "install": [], "getting_started": [],
                  "user_guide/simulated": []}
+
+
+def _fill_version(app, docname, source):
+    source[0] = source[0].replace("|PMC_VERSION|", release)
+
+
+def setup(app):
+    app.connect("source-read", _fill_version)
