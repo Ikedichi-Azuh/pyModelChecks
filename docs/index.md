@@ -6,14 +6,27 @@ html_theme.sidebar_secondary.remove: true
 
 ```{raw} html
 <div class="pmc-hero">
-  <h1><span class="pmc-py">py</span>ModelChecks</h1>
-  <p class="pmc-tagline">A Python toolkit for regression diagnostics: classical R-style
-  checks and simulation-based residuals, in one call each.</p>
-  <div class="pmc-install"><span class="pmc-prompt">$</span>pip install pymodelchecks</div>
-  <div class="pmc-buttons">
+ <div class="pmc-hero-inner">
+  <div class="pmc-hero-text">
+   <p class="pmc-kicker">Regression diagnostics for Python</p>
+   <h1><span class="pmc-py">py</span>ModelChecks</h1>
+   <p class="pmc-tagline">Classical R-style checks and simulation-based residuals for
+   statsmodels models, in one call each.</p>
+   <div class="pmc-install"><span class="pmc-prompt">$</span>pip install pymodelchecks</div>
+   <div class="pmc-buttons">
     <a class="pmc-btn pmc-btn-primary" href="getting_started.html">Documentation</a>
     <a class="pmc-btn pmc-btn-secondary" href="https://github.com/Ikedichi-Azuh/pyModelChecks">GitHub</a>
+    <a class="pmc-btn pmc-btn-secondary" href="https://pypi.org/project/pymodelchecks/">PyPI</a>
+   </div>
+   <p class="pmc-meta"><span class="pmc-pill">v|PMC_VERSION|</span><span class="pmc-pill">Python ≥ 3.10</span><span class="pmc-pill">GPL-3.0-or-later</span><span class="pmc-pill">Checked against R</span></p>
   </div>
+  <div class="pmc-hero-figs">
+   <figure class="pmc-fig"><figcaption><span class="pmc-bad">✗</span> Poisson GLM on overdispersed counts</figcaption>
+    <img src="_images/residuals_poisson.png" alt="Simulated residuals of a Poisson GLM: red curves, significant tests"></figure>
+   <figure class="pmc-fig"><figcaption><span class="pmc-ok">✓</span> Negative binomial on the same data</figcaption>
+    <img src="_images/residuals_negbin.png" alt="Simulated residuals of a negative binomial model: no problems detected"></figure>
+  </div>
+ </div>
 </div>
 ```
 
@@ -103,6 +116,14 @@ fitted with formulas or arrays. The simulation-based residuals also cover
 GLMGam, MixedLM, Bayesian mixed GLMs, zero-inflated and beta models, pyGAM
 and python-gls, and any model for which you can simulate new data.
 
+```{image} residuals_poisson.png
+:class: pmc-hidden
+```
+
+```{image} residuals_negbin.png
+:class: pmc-hidden
+```
+
 ```{toctree}
 :hidden:
 :maxdepth: 2
@@ -112,5 +133,6 @@ getting_started
 user_guide/classical
 user_guide/simulated
 examples/index
+articles/index
 api
 ```
