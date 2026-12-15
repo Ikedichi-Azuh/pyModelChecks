@@ -53,6 +53,28 @@ mc.predictor_plot(fit)
 mc.autocorr_plot(fit, time=df["date"])
 ```
 
+### Using pyModelChecks from R
+
+You can call pyModelChecks from R Markdown or Quarto through
+[reticulate](https://rstudio.github.io/reticulate/) (version 1.41 or later).
+Put this in the setup chunk, before the first `python` chunk:
+
+```r
+# Ignore any Python chosen elsewhere (RStudio's Global Options, .Renviron,
+# an activated venv), which would override py_require()
+Sys.unsetenv(c("RETICULATE_PYTHON", "RETICULATE_PYTHON_ENV",
+               "RETICULATE_PYTHON_FALLBACK", "VIRTUAL_ENV"))
+Sys.setenv(RETICULATE_USE_MANAGED_VENV = "yes")
+library(reticulate)
+py_require("pymodelchecks")
+```
+
+reticulate then builds a Python environment with pyModelChecks and its
+dependencies; the first knit takes a minute or two. In the `python` chunks,
+`import pymodelchecks as mc` works as usual, and R objects are available as
+`r.name`. If knitting fails with `ModuleNotFoundError`, clear the interpreter
+under RStudio's **Tools > Global Options > Python**, restart R and knit again.
+
 ## Classic R-style diagnostics: `model_plot()`
 
 For linear models and GLMs, `mc.model_plot(fit)` draws classic
