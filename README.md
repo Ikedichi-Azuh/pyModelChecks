@@ -4,7 +4,7 @@
 [![License: GPL v3+](https://img.shields.io/badge/license-GPL%20(%E2%89%A5%203)-blue.svg)](https://github.com/Ikedichi-Azuh/pyModelChecks/blob/main/LICENSE)
 [![Python ≥ 3.10](https://img.shields.io/badge/python-%E2%89%A5%203.10-blue.svg)](https://github.com/Ikedichi-Azuh/pyModelChecks/blob/main/pyproject.toml)
 
-**Regression diagnostics for Python, in one call each: classic R-style checks and simulation-based residuals.**
+**A Python toolkit for regression diagnostics: classical R-style checks and simulation-based residuals, in one call each.**
 
 * `model_plot()`: R-style diagnostic plots for linear models and GLMs
   (residuals vs fitted, Q-Q, scale-location, studentized residuals,
