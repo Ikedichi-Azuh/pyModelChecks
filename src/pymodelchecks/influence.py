@@ -49,13 +49,13 @@ def influence_thresholds(fit):
     Two sets are given, because there is no single correct cut-off:
 
     * ``screening``: the size-adjusted guidelines common in textbooks
-      (Belsley, Kuh & Welsch 1980; Cook 1977): |DFBETAS| > 2/sqrt(n),
-      |DFFITS| > 2 sqrt(p/n), Cook's distance > 4/n, |COVRATIO - 1| > 3p/n,
+      (Belsley, Kuh & Welsch 1980; Cook 1977): ``|DFBETAS| > 2/sqrt(n)``,
+      ``|DFFITS| > 2 sqrt(p/n)``, Cook's distance > 4/n, ``|COVRATIO - 1| > 3p/n``,
       leverage > 2p/n. They are deliberately sensitive: they point to
       observations worth a look.
     * ``r_rules``: the stricter rules R's ``influence.measures()`` uses to
-      mark observations with ``*``: |DFBETAS| > 1, |DFFITS| > 3 sqrt(p/(n-p)),
-      |1 - COVRATIO| > 3p/(n-p), Cook's distance above the median of
+      mark observations with ``*``: ``|DFBETAS| > 1``, ``|DFFITS| > 3 sqrt(p/(n-p))``,
+      ``|1 - COVRATIO| > 3p/(n-p)``, Cook's distance above the median of
       F(p, n - p), leverage > 3p/n.
 
     Both are screening guidelines, not tests: an observation beyond them is

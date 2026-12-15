@@ -6,6 +6,8 @@
 
 **A Python toolkit for regression diagnostics: classical R-style checks and simulation-based residuals, in one call each.**
 
+**Website and documentation:** [ikedichi-azuh.github.io/pyModelChecks](https://ikedichi-azuh.github.io/pyModelChecks/)
+
 * `model_plot()`: R-style diagnostic plots for linear models and GLMs
   (residuals vs fitted, Q-Q, scale-location, studentized residuals,
   leverage, Cook's distance)
@@ -36,9 +38,9 @@ variograms, `lmtest`, `car`); see
 ## Install
 
 ```bash
+pip install pymodelchecks
+# or the latest development version:
 pip install git+https://github.com/Ikedichi-Azuh/pyModelChecks.git
-# or, from a wheel file:
-pip install pymodelchecks-0.1.0-py3-none-any.whl
 ```
 
 ```python

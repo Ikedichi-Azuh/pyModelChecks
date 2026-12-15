@@ -582,7 +582,7 @@ def model_plot(fit, figsize=(11, 6.4), id_n: int = 3, title=None,
     1. Residuals vs fitted values: raw model residuals (deviance residuals
        for GLMs), automatic y-axis, red LOWESS smoother
     2. Normal Q-Q plot of the standardized residuals
-    3. Scale-Location: sqrt(|standardized residuals|) vs fitted values,
+    3. Scale-Location: ``sqrt(|standardized residuals|)`` vs fitted values,
        with a red LOWESS smoother
 
     Bottom row:
@@ -651,7 +651,7 @@ def model_plot(fit, figsize=(11, 6.4), id_n: int = 3, title=None,
     Returns
     -------
     matplotlib Figure. ``fig.flagged`` holds the table from
-    :func:`flagged_points`: observations with |studentized residual| > 2,
+    :func:`flagged_points`: observations with ``|studentized residual| > 2``,
     leverage > 2p/n or Cook's distance > 4/n. ``fig.smooth_excluded`` lists
     the observations left out of the smoother (empty unless
     ``smooth="robust"``).
@@ -931,13 +931,13 @@ def autocorr_plot(fit, time=None, nlags=None, normalise: bool = True,
 
     Panels, side by side:
 
-    1. ACF and 2. PACF of the residuals, in data order (or sorted by
+    1. ACF and PACF of the residuals, in data order (or sorted by
        ``time``), with blue dashed +-1.96/sqrt(n) bands. Bars outside the
        band are red. A linear model fitted to a time series, where neither
        a GAM (mean structure) nor a GLS (covariance structure) handles the
        dependence, shows large low-lag spikes. For AR(p) errors the PACF
        cuts off after lag p.
-    3. With ``variogram=True``: the empirical semivariogram of the
+    2. With ``variogram=True``: the empirical semivariogram of the
        residuals against distance (needs ``coords``), for spatial
        autocorrelation, with a fitted spherical and/or exponential model
        and its nugget, sill and range. If ``method`` is omitted, both are
@@ -1056,7 +1056,7 @@ def flagged_points(fit, all_rows: bool = False):
 
     Flags, with the usual rules of thumb:
 
-    * ``large_residual``: |studentized residual| > 2. These are not
+    * ``large_residual``: ``|studentized residual| > 2``. These are not
       outliers; they are observations with unusually large residuals
       relative to their estimated standard deviation (``direction`` says
       whether the observed value is above or below the prediction).
