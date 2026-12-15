@@ -5,3 +5,8 @@ build/
 .pytest_cache/
 .ipynb_checkpoints/
 Rplots.pdf
+
+# Sphinx build output
+docs/_build/
+docs/generated/
+docs/examples/tutorial.ipynb

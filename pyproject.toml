@@ -34,7 +34,8 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/Ikedichi-Azuh/pyModelChecks"
+Homepage = "https://ikedichi-azuh.github.io/pyModelChecks/"
+Documentation = "https://ikedichi-azuh.github.io/pyModelChecks/"
 Source = "https://github.com/Ikedichi-Azuh/pyModelChecks"
 Issues = "https://github.com/Ikedichi-Azuh/pyModelChecks/issues"
 Changelog = "https://github.com/Ikedichi-Azuh/pyModelChecks/blob/main/CHANGELOG.md"
@@ -42,6 +43,7 @@ Changelog = "https://github.com/Ikedichi-Azuh/pyModelChecks/blob/main/CHANGELOG.
 [project.optional-dependencies]
 test = ["pytest>=7", "pygam", "python-gls"]
 examples = ["jupyter"]
+docs = ["sphinx>=7", "pydata-sphinx-theme>=0.15", "myst-nb>=1.0", "sphinx-copybutton", "sphinx-design"]
 
 [tool.hatch.build.targets.sdist]
 include = ["src/pymodelchecks", "tests", "README.md", "LICENSE", "CHANGELOG.md"]

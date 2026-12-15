@@ -167,22 +167,19 @@ def model_tests(fit, time=None, order_by=None, lags: int | None = None,
 
     For linear models (OLS, WLS) the tests follow R's ``lmtest`` defaults:
 
-    ========================  ================================  ====================
-    Test                      Checks                            R equivalent
-    ========================  ================================  ====================
-    Breusch-Pagan             non-constant variance             ``bptest(fit)``
-    White                     non-constant variance (with       ``bptest(fit, ~ x*z
-                              squares and cross products)       + I(x^2) + ...)``
-    Goldfeld-Quandt           variance rises along ``order_by`` ``gqtest(fit)``
-    RESET                     wrong functional form             ``resettest(fit)``
-    Shapiro-Wilk              normal residuals                  ``shapiro.test()``
-    Durbin-Watson             lag-1 autocorrelation             ``dwtest(fit)``
-    Breusch-Godfrey           autocorrelation up to ``lags``    ``bgtest(fit, order)``
-    Ljung-Box                 autocorrelation up to ``lags``    ``Box.test(type =
-                                                                "Ljung-Box")``
-    Runs                      non-random order of the residual  ``tseries::
-                              signs                             runs.test()``
-    ========================  ================================  ====================
+    ===============  ==========================================  ======================================
+    Test             Checks                                      R equivalent
+    ===============  ==========================================  ======================================
+    Breusch-Pagan    non-constant variance                       ``bptest(fit)``
+    White            non-constant variance (squares, products)   ``bptest(fit, ~ x*z + I(x^2) + ...)``
+    Goldfeld-Quandt  variance rises along ``order_by``           ``gqtest(fit)``
+    RESET            wrong functional form                       ``resettest(fit)``
+    Shapiro-Wilk     normal residuals                            ``shapiro.test()``
+    Durbin-Watson    lag-1 autocorrelation                       ``dwtest(fit)``
+    Breusch-Godfrey  autocorrelation up to ``lags``              ``bgtest(fit, order)``
+    Ljung-Box        autocorrelation up to ``lags``              ``Box.test(type = "Ljung-Box")``
+    Runs             non-random order of the residual signs      ``tseries::runs.test()``
+    ===============  ==========================================  ======================================
 
     Which tests are run depends on the model, because the tests check the
     assumptions *of that model*:
