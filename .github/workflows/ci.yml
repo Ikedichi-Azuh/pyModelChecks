@@ -14,11 +14,9 @@ jobs:
       matrix:
         os: [ubuntu-latest]
         python-version: ["3.10", "3.11", "3.12", "3.13"]
-        include:
-          - os: windows-latest
-            python-version: "3.12"
-          - os: macos-15
-            python-version: "3.12"
+        # macOS runners are often unavailable ("not acquired ... capacity
+        # constraints"), so macOS runs only when the workflow is started by hand
+        include: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '[{"os":"windows-latest","python-version":"3.12"},{"os":"macos-15","python-version":"3.12"}]' || '[{"os":"windows-latest","python-version":"3.12"}]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
