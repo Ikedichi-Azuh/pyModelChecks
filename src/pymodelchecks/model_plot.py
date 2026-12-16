@@ -497,6 +497,91 @@ def _variogram_methods(method):
     return ms
 
 
+@dataclass
+class CorrelogramResult:
+    """Spatial correlogram of residuals: Moran's I per distance class."""
+
+    distance: np.ndarray      # mean pair distance per class
+    moran_i: np.ndarray       # Moran's I per class
+    n_pairs: np.ndarray
+    expected: float           # E[I] = -1/(n-1) without autocorrelation
+    p_value: np.ndarray = None   # two-sided permutation p-value per class
+    envelope: np.ndarray = None  # (2, n_classes) permutation band, or None
+
+
+def residual_correlogram(residuals, coords, n_bins: int = 15, max_dist=None,
+                         max_points: int = 2000, seed=0, n_perm: int = 99,
+                         level: float = 0.95):
+    """Spatial correlogram of residuals: Moran's I per distance class.
+
+    For each distance class, Moran's I is computed with binary weights
+    (pairs whose distance falls in the class), as in R's
+    ``ncf::correlog()`` and ``spdep::moran()`` with a distance-band
+    neighbour list. I > 0 means residuals that far apart are more alike
+    than expected; values near ``E[I] = -1/(n-1)`` mean no
+    autocorrelation at that distance. Where the variogram shows how
+    dissimilarity grows with distance, the correlogram shows correlation
+    directly, on a -1 to 1 like scale, and tests each class.
+
+    Parameters
+    ----------
+    residuals : array (n,)
+    coords : array (n, 2) or a tuple ``(x, y)`` of projected spatial
+        coordinates (Euclidean distances, so not degrees).
+    n_bins : number of equal-width distance classes
+    max_dist : largest distance considered (default: half the largest
+        pairwise distance)
+    max_points : random subsample size used when n is larger
+    seed : seed of that subsample and of the permutations
+    n_perm : number of permutations (0: none). The residuals are shuffled
+        over the locations; this gives a two-sided p-value per class and an
+        envelope holding the central ``level`` share of the permuted I.
+    level : coverage of the envelope (default 0.95)
+    """
+    from scipy.spatial.distance import pdist
+
+    r = np.asarray(residuals, float).ravel()
+    xy = _as_coords(coords, r.shape[0])
+    ok = np.isfinite(r) & np.all(np.isfinite(xy), axis=1)
+    r, xy = r[ok], xy[ok]
+    if r.shape[0] > max_points:
+        idx = np.random.default_rng(seed).choice(r.shape[0], max_points,
+                                                 replace=False)
+        r, xy = r[idx], xy[idx]
+    n = r.shape[0]
+    d = pdist(xy)
+    if max_dist is None:
+        max_dist = 0.5 * float(d.max())
+    keep = (d > 0) & (d <= max_dist)
+    edges = np.linspace(0.0, max_dist, n_bins + 1)
+    b = np.clip(np.digitize(d[keep], edges) - 1, 0, n_bins - 1)
+    npairs = np.bincount(b, minlength=n_bins)
+    m = npairs > 0
+    iu, ju = np.triu_indices(n, k=1)
+    iu, ju = iu[keep], ju[keep]
+
+    def moran(z):
+        z = z - z.mean()
+        cross = np.bincount(b, z[iu] * z[ju], n_bins)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            # I = n / S0 * sum_ij w_ij z_i z_j / sum z^2, with S0 = 2 * pairs
+            return (n * cross / (npairs * np.sum(z**2)))[m]
+
+    with np.errstate(invalid="ignore", divide="ignore"):
+        dist = (np.bincount(b, d[keep], n_bins) / npairs)[m]
+    obs = moran(r)
+    expected = -1.0 / (n - 1)
+    p_value = envelope = None
+    if n_perm:
+        rng = np.random.default_rng(seed)
+        perm = np.array([moran(rng.permutation(r)) for _ in range(n_perm)])
+        dev = np.abs(perm - expected)
+        p_value = (1 + np.sum(dev >= np.abs(obs - expected) - 1e-12, axis=0)) / (n_perm + 1)
+        a = (1 - level) / 2
+        envelope = np.quantile(perm, [a, 1 - a], axis=0)
+    return CorrelogramResult(dist, obs, npairs[m], expected, p_value, envelope)
+
+
 def _as_coords(coords, n):
     if isinstance(coords, (tuple, list)) and len(coords) == 2 and n != 2:
         xy = np.column_stack([np.asarray(c, float).ravel() for c in coords])
@@ -564,6 +649,34 @@ def _plot_variogram(ax, vg, method, pt):
     ax.set_xlabel("Distance")
     ax.set_ylabel("Semivariance")
     ax.set_title(f"Variogram ({method.capitalize()})", fontsize=11)
+
+
+def _plot_correlogram(ax, cg, pt):
+    if cg.envelope is not None:
+        ax.fill_between(cg.distance, cg.envelope[0], cg.envelope[1],
+                        color=INK_2, alpha=0.18, lw=0, zorder=0,
+                        label="permutation envelope")
+    ax.axhline(cg.expected, color=INK, ls="--", lw=1.2, zorder=1,
+               label=f"no autocorrelation, E[I] = {cg.expected:.3g}")
+    ax.plot(cg.distance, cg.moran_i, color=pt["color"], lw=1.2, zorder=2)
+    sig = (cg.p_value < 0.05) if cg.p_value is not None else np.zeros(
+        cg.distance.shape[0], bool)
+    ax.scatter(cg.distance[~sig], cg.moran_i[~sig], s=pt.get("s", 22),
+               color=pt["color"], zorder=3)
+    if sig.any():
+        ax.scatter(cg.distance[sig], cg.moran_i[sig], s=pt.get("s", 22),
+                   color=ALERT, zorder=4, label="p < 0.05 (permutation)")
+    lo = min(float(np.nanmin(cg.moran_i)), cg.expected)
+    hi = max(float(np.nanmax(cg.moran_i)), cg.expected)
+    if cg.envelope is not None:
+        lo, hi = min(lo, float(cg.envelope.min())), max(hi, float(cg.envelope.max()))
+    pad = 0.15 * max(hi - lo, 0.1)
+    ax.set_ylim(lo - pad, hi + pad * 2.2)
+    ax.set_xlim(0, float(cg.distance.max()) * 1.05)
+    ax.set_xlabel("Distance")
+    ax.set_ylabel("Moran's I")
+    ax.set_title("Correlogram (Moran's I)", fontsize=11)
+    ax.legend(loc="upper right", fontsize=8, frameon=False)
 
 
 def model_plot(fit, figsize=(11, 6.4), id_n: int = 3, title=None,
@@ -925,7 +1038,7 @@ def _fit_title(fit):
 def autocorr_plot(fit, time=None, nlags=None, normalise: bool = True,
                   variogram: bool = False, method=None, coords=None,
                   envelope: bool = True, n_perm: int = 99, seed=0,
-                  figsize=None, title=None):
+                  figsize=None, title=None, correlogram: bool = False):
     """Residual autocorrelation checks: ACF, PACF and, optionally, variograms.
 
     Panels, side by side:
@@ -942,6 +1055,10 @@ def autocorr_plot(fit, time=None, nlags=None, normalise: bool = True,
        and its nugget, sill and range. If ``method`` is omitted, both are
        drawn side by side. Without spatial autocorrelation the points
        scatter around the dashed residual-variance line.
+    3. With ``correlogram=True``: Moran's I of the residuals per distance
+       class (needs ``coords``), with a permutation envelope; classes with
+       a permutation p < 0.05 are red. Without spatial autocorrelation the
+       points stay near the dashed line ``E[I] = -1/(n-1)``.
 
     Parameters
     ----------
@@ -975,17 +1092,23 @@ def autocorr_plot(fit, time=None, nlags=None, normalise: bool = True,
         Number of permutations for the envelope (default 99).
     seed : seed of the permutations
     figsize : (width, height), optional
-        Default (9, 3.4) for ACF + PACF, (9, 6.8) with variograms.
+        Default (9, 3.4) for ACF + PACF, (9, 6.8) with a second row
+        (variograms and/or correlogram), (12, 6.8) with three panels there.
+    correlogram : bool
+        Add the spatial correlogram (default False). Needs ``coords``.
+        Uses ``n_perm`` permutations for its p-values and envelope.
 
-    Layout: ACF and PACF on the top row. With both variogram models the
-    figure is 2x2 (spherical and exponential on the bottom row); with one
-    model, its panel is centred on the bottom row.
+    Layout: ACF and PACF on the top row; the variogram(s) and the
+    correlogram on the bottom row (one panel is centred, two or three fill
+    the row).
     title : str, optional
 
     Returns
     -------
     matplotlib Figure. ``fig.variogram`` holds the
-    :class:`VariogramResult` (None without ``variogram=True``).
+    :class:`VariogramResult` (None without ``variogram=True``) and
+    ``fig.correlogram`` the :class:`CorrelogramResult` (None without
+    ``correlogram=True``).
     """
     import matplotlib.pyplot as plt
 
@@ -994,6 +1117,9 @@ def autocorr_plot(fit, time=None, nlags=None, normalise: bool = True,
     vg_methods = _variogram_methods(method) if variogram else []
     if variogram and coords is None:
         raise ValueError("variogram=True needs coords=(x, y) or an (n, 2) "
+                         "array of spatial coordinates")
+    if correlogram and coords is None:
+        raise ValueError("correlogram=True needs coords=(x, y) or an (n, 2) "
                          "array of spatial coordinates")
     from ._style import _align_rows
 
@@ -1007,6 +1133,9 @@ def autocorr_plot(fit, time=None, nlags=None, normalise: bool = True,
     vg = (residual_variogram(ar, coords, vg_methods,
                              n_perm=n_perm if envelope else 0, seed=seed)
           if variogram else None)
+    cg = (residual_correlogram(ar, coords, n_perm=n_perm if envelope else 0,
+                               seed=seed)
+          if correlogram else None)
 
     r = ar
     if time is not None:
@@ -1021,16 +1150,21 @@ def autocorr_plot(fit, time=None, nlags=None, normalise: bool = True,
 
     # layout: ACF + PACF on the top row; variogram(s) on a second row
     # (2x2 with both models, one centred panel with a single model)
-    kinds = ["acf", "pacf"] + vg_methods
+    bottom = vg_methods + (["correlogram"] if correlogram else [])
+    kinds = ["acf", "pacf"] + bottom
     if figsize is None:
-        figsize = (9, 6.8) if vg_methods else (9, 3.4)
+        figsize = ((12, 6.8) if len(bottom) == 3 else (9, 6.8)) if bottom else (9, 3.4)
     fig = plt.figure(figsize=figsize)
-    gs = fig.add_gridspec(2 if vg_methods else 1, 4)
-    slots = [gs[0, 0:2], gs[0, 2:4]]
-    if len(vg_methods) == 2:
-        slots += [gs[1, 0:2], gs[1, 2:4]]
-    elif vg_methods:
-        slots += [gs[1, 1:3]]
+    if len(bottom) == 3:
+        gs = fig.add_gridspec(2, 6)
+        slots = [gs[0, 0:3], gs[0, 3:6], gs[1, 0:2], gs[1, 2:4], gs[1, 4:6]]
+    else:
+        gs = fig.add_gridspec(2 if bottom else 1, 4)
+        slots = [gs[0, 0:2], gs[0, 2:4]]
+        if len(bottom) == 2:
+            slots += [gs[1, 0:2], gs[1, 2:4]]
+        elif bottom:
+            slots += [gs[1, 1:3]]
     axes = [fig.add_subplot(sl) for sl in slots]
     for ax, kind in zip(axes, kinds):
         if kind in ("acf", "pacf"):
@@ -1038,6 +1172,8 @@ def autocorr_plot(fit, time=None, nlags=None, normalise: bool = True,
             ax.set_title(("Partial ACF" if kind == "pacf" else "ACF")
                          + f" of {label.lower()}",
                          fontsize=11)
+        elif kind == "correlogram":
+            _plot_correlogram(ax, cg, dict(s=22, color=POINT))
         else:
             _plot_variogram(ax, vg, kind, dict(s=22, color=POINT, zorder=2))
         _style(ax)
@@ -1047,6 +1183,7 @@ def autocorr_plot(fit, time=None, nlags=None, normalise: bool = True,
         warnings.simplefilter("ignore")
         fig.tight_layout()
     fig.variogram = vg
+    fig.correlogram = cg
     return fig
 
 

@@ -60,8 +60,8 @@ dispersion, zero-inflation, outliers and autocorrelation.
 :::{grid-item-card} Autocorrelation
 :link: user_guide/autocorrelation
 :link-type: doc
-ACF and PACF with significant spikes in red, residual variograms with
-permutation envelopes, Durbin-Watson and Moran's I.
+ACF and PACF with significant spikes in red, residual variograms and
+correlograms with permutation envelopes, Durbin-Watson and Moran's I.
 :::
 
 :::{grid-item-card} Formal tests

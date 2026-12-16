@@ -36,6 +36,8 @@ import pymodelchecks as mc
    autocorr_plot
    residual_variogram
    VariogramResult
+   residual_correlogram
+   CorrelogramResult
 ```
 
 ### Influence and the shape of each effect

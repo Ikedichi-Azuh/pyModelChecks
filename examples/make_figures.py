@@ -28,14 +28,14 @@ mc.predictor_plot(smf.ols("y ~ x + z + C(g)", dq).fit(),
                   title="Linear model with the x² term missing").savefig(
     "docs/predictor_plot.png", dpi=100, bbox_inches="tight")
 
-# autocorr_plot: lm on spatially autocorrelated data, both variograms (2x2)
+# autocorr_plot: lm on spatially autocorrelated data, both variograms and the correlogram
 rng = np.random.default_rng(3)
 m = 250
 xy = rng.uniform(0, 10, size=(m, 2))
 z = np.linalg.cholesky(np.exp(-cdist(xy, xy) / 1.5) + 1e-8 * np.eye(m)) @ rng.normal(size=m)
 sp = pd.DataFrame({"lon": xy[:, 0], "lat": xy[:, 1], "x": rng.normal(size=m)})
 sp["y"] = 1 + sp.x + z + 0.3 * rng.normal(size=m)
-mc.autocorr_plot(smf.ols("y ~ x", sp).fit(), variogram=True,
+mc.autocorr_plot(smf.ols("y ~ x", sp).fit(), variogram=True, correlogram=True,
                  coords=sp[["lon", "lat"]], seed=1,
                  title="Linear model on spatially autocorrelated data").savefig(
     "docs/autocorr_plot.png", dpi=100, bbox_inches="tight")

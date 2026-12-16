@@ -23,5 +23,8 @@
   semivariances; `fit.variogram(fit.method = 1)` spherical and exponential
   fits give the same curves within 2%. gstat's exponential range is the
   scale *a*; pyModelChecks reports the practical range 3*a*.
+* spdep 1.3 `moran()` with `dnearneigh()` distance bands and binary
+  weights: identical Moran's I and pair counts for every distance class of
+  the correlogram (`tests/fixtures/make_correlogram_reference.R`).
 
 `tests/fixtures/make_r_reference.R` regenerates the reference numbers.
