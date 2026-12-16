@@ -4,7 +4,7 @@
 
 - The temporal residual plot (`temporal_residual_plot()`, and `temporal_autocorrelation_test(..., plot=True)`) has a third panel with the partial autocorrelation function (PACF), with spikes beyond the 95% bounds in red, as in `autocorr_plot()`. The PACF matches R's `pacf()`. `pacf=False` gives the two-panel layout.
 - PACF panels (here and in `autocorr_plot()`) now show lag 0, which is always 1 and never red, so the lag-1 spike can't be mistaken for lag 0. The 95% bounds apply from lag 1.
-- In that plot, the Durbin-Watson test result is now the figure title, as it concerns the whole residual series, not only the ACF panel.
+- In that plot, the Durbin-Watson test result is now centred below the panels, as it concerns the whole residual series, not only the ACF panel.
 
 ## 0.2.0 (2026-12-15)
 

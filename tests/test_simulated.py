@@ -790,7 +790,7 @@ def test_temporal_plot_has_pacf_panel():
     plt.close("all")
 
 
-def test_temporal_test_result_is_figure_title():
+def test_temporal_test_result_below_panels():
     import matplotlib.pyplot as plt
 
     rng = np.random.default_rng(5)
@@ -801,6 +801,6 @@ def test_temporal_test_result_is_figure_title():
     res = dh.simulate_residuals(sm.OLS(1 + e, np.ones((n, 1))).fit(), seed=1)
     dh.temporal_autocorrelation_test(res, time=np.arange(n), plot=True)
     fig = plt.gcf()
-    assert fig._suptitle is not None and "Durbin-Watson" in fig._suptitle.get_text()
+    assert fig._supxlabel is not None and "Durbin-Watson" in fig._supxlabel.get_text()
     assert all(not a.texts for a in fig.axes)
     plt.close("all")

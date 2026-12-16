@@ -347,8 +347,8 @@ def temporal_residual_plot(result: SimulatedResiduals, time, ax=None, test=None,
     PACF cuts off after lag p). Spikes beyond the 95% bounds are red.
     Use ``pacf=False`` (or pass two axes) for the two-panel DHARMa layout.
     With ``test`` (as from ``temporal_autocorrelation_test(plot=True)``),
-    the test result is the figure title, as it concerns the whole residual
-    series rather than one panel.
+    the test result is centred below the panels, as it concerns the whole
+    residual series rather than one panel.
     """
     plt = _plt()
     if ax is None:
@@ -387,9 +387,9 @@ def temporal_residual_plot(result: SimulatedResiduals, time, ax=None, test=None,
                         "Partial autocorrelation")
             _style(ax[2])
     if ax.shape[0] > 1 and test is not None:
-        # one test for the whole residual series: show it above all panels
+        # one test for the whole residual series: centred below all panels
         sig = test.p_value < 0.05
-        ax[0].figure.suptitle(
+        ax[0].figure.supxlabel(
             f"{test.name}: p = {round(test.p_value, 5):g}, "
             f"deviation {'significant' if sig else 'n.s.'}",
             fontsize=11, color="red" if sig else INK)
