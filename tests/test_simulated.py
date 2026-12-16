@@ -783,3 +783,19 @@ def test_temporal_plot_has_pacf_panel():
     assert red and red[0].get_segments()[0][0][0] == 1
     assert len(temporal_residual_plot(res, np.arange(n), pacf=False)) == 2
     plt.close("all")
+
+
+def test_temporal_test_result_is_figure_title():
+    import matplotlib.pyplot as plt
+
+    rng = np.random.default_rng(5)
+    n = 200
+    e = np.zeros(n)
+    for i in range(1, n):
+        e[i] = 0.7 * e[i - 1] + rng.normal()
+    res = dh.simulate_residuals(sm.OLS(1 + e, np.ones((n, 1))).fit(), seed=1)
+    dh.temporal_autocorrelation_test(res, time=np.arange(n), plot=True)
+    fig = plt.gcf()
+    assert fig._suptitle is not None and "Durbin-Watson" in fig._suptitle.get_text()
+    assert all(not a.texts for a in fig.axes)
+    plt.close("all")

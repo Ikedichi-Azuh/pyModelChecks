@@ -106,7 +106,7 @@ and their partial autocorrelation function (PACF); spikes beyond the 95%
 bounds are drawn in red. The PACF helps to choose an error model: for AR(p)
 errors it cuts off after lag p, so a single red spike at lag 1 points to
 AR(1) errors. Use `temporal_residual_plot(res, t, pacf=False)` for the
-two-panel layout of DHARMa.
+two-panel layout of DHARMa. The test result is shown as the figure title.
 
 :::{image} ../temporal_residual_plot.png
 :alt: Residuals over time, their ACF and PACF, with significant spikes in red

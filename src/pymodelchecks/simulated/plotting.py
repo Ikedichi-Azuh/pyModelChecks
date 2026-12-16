@@ -346,6 +346,9 @@ def temporal_residual_plot(result: SimulatedResiduals, time, ax=None, test=None,
     helps to pick the order of an AR error model (for AR(p) errors the
     PACF cuts off after lag p). Spikes beyond the 95% bounds are red.
     Use ``pacf=False`` (or pass two axes) for the two-panel DHARMa layout.
+    With ``test`` (as from ``temporal_autocorrelation_test(plot=True)``),
+    the test result is the figure title, as it concerns the whole residual
+    series rather than one panel.
     """
     plt = _plt()
     if ax is None:
@@ -373,7 +376,6 @@ def temporal_residual_plot(result: SimulatedResiduals, time, ax=None, test=None,
                                   for k in range(1, max_lag + 1)])
         ci = 1.96 / np.sqrt(len(z))
         _corr_panel(ax[1], np.arange(max_lag + 1), acf, ci, "ACF", "Autocorrelation")
-        _test_legend(ax[1], test)
         _style(ax[1])
         if ax.shape[0] > 2:
             from statsmodels.tsa.stattools import pacf as _pacf
@@ -384,6 +386,13 @@ def temporal_residual_plot(result: SimulatedResiduals, time, ax=None, test=None,
                         "Partial autocorrelation")
             ax[2].set_xlim(ax[1].get_xlim())
             _style(ax[2])
+    if ax.shape[0] > 1 and test is not None:
+        # one test for the whole residual series: show it above all panels
+        sig = test.p_value < 0.05
+        ax[0].figure.suptitle(
+            f"{test.name}: p = {round(test.p_value, 5):g}, "
+            f"deviation {'significant' if sig else 'n.s.'}",
+            fontsize=11, color="red" if sig else INK)
     for a_ in ax:
         a_.set_box_aspect(1)
     return ax
