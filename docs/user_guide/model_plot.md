@@ -51,7 +51,7 @@ only when there is something to explain; `fig.influential` and
 
 ```python
 fit = smf.glm("count ~ temp", data, family=sm.families.Poisson()).fit()
-mc.model_plot(fit)                       # figsize=(11, 6.4) by default
+mc.model_plot(fit)                       # figsize=(10.5, 7.8) by default
 mc.model_plot(fit, qq_line="45", linetype="solid", id_n=5)
 ```
 

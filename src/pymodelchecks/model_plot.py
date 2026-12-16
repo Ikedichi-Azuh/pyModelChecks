@@ -688,7 +688,7 @@ def _plot_correlogram(ax, cg, pt):
     ax.legend(handles, labels, loc="upper right", fontsize=8, frameon=False)
 
 
-def model_plot(fit, figsize=(11, 6.4), id_n: int = 3, title=None,
+def model_plot(fit, figsize=(10.5, 7.8), id_n: int = 3, title=None,
                qq_line: str = "quartiles", linetype: str = "dashed",
                ylim=3, cook_ylim="auto", smooth: str | None = "robust"):
     """Classic diagnostic plots for a fitted model in one 2x3 figure.
@@ -1014,7 +1014,7 @@ def model_plot(fit, figsize=(11, 6.4), id_n: int = 3, title=None,
         ax.set_box_aspect(1)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        fig.tight_layout(rect=rect)
+        fig.tight_layout(rect=rect, h_pad=1.6)
     fig.flagged = flagged_points(fit)  # table of flagged observations
     fig.smooth_excluded = list(d.labels[infl])
     fig.influential = list(d.labels[infl_c])
