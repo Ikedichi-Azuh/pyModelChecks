@@ -26,7 +26,7 @@ This notebook walks through everything pyModelChecks does, with worked examples:
 * `model_plot()`: R-style diagnostic plots for linear models and GLMs
 * `flagged_points()`: the observations those plots point to
 * `predictor_plot()`: residuals against each predictor
-* `autocorr_plot()`: ACF, PACF and variograms for temporal and spatial autocorrelation
+* `autocorr_plot()`: ACF, PACF, variograms and correlograms for temporal and spatial autocorrelation
 * `simulate_residuals()` and its tests and plots: simulation-based residuals for GLMs, mixed models and GAMs
 
 Most sections are classic diagnostics: they use the usual residuals of the fitted model, and nothing is simulated. They work for OLS, WLS, GLS, GLSAR, GLMs and the discrete count/binary models, fitted with formulas or with arrays. The last section adds simulation-based (quantile) residuals, following the method of the R package DHARMa.
@@ -352,6 +352,19 @@ mc.autocorr_plot(smf.ols("y ~ x", sp).fit(), variogram=True, method="spherical",
 md(r"""
 `mc.residual_variogram(residuals, coords, method, n_perm=99)` returns the binned semivariances, the fitted models and the envelope without plotting.
 
+### Spatial data: the correlogram
+
+`correlogram=True` adds the spatial correlogram: Moran's I of the residuals in each distance class, the same measure as R's `ncf::correlog()`. Moran's I is a correlation: near the dashed line E[I] = −1/(n−1) means no autocorrelation at that distance, positive means residuals that far apart are alike. Each class is tested by permutation, and the red points have p < 0.05. Here the residuals are significantly positively autocorrelated up to about 2 km, and Moran's I falls towards zero beyond that:
+""")
+code(r"""
+fig = mc.autocorr_plot(smf.ols("y ~ x", sp).fit(), correlogram=True,
+                       coords=sp[["x_km", "y_km"]], seed=1, title="Correlogram")
+pd.DataFrame({"distance": fig.correlogram.distance, "Moran's I": fig.correlogram.moran_i,
+              "p": fig.correlogram.p_value}).round(3).head(6)
+""")
+md(r"""
+`variogram=True, correlogram=True` draws both models and the correlogram in one figure. `mc.residual_correlogram(residuals, coords, n_perm=99)` returns the numbers without plotting.
+
 ## 19. Formal tests: `model_tests()` and `numerical_checks()`
 
 The plots show *how* an assumption fails; the tests give a p-value for *whether* it does. `mc.model_tests(fit)` runs the standard tests for a linear model in one table, with R's `lmtest` defaults (and the same numbers):
@@ -596,6 +609,7 @@ md(r"""
 | Temporal autocorrelation | `mc.autocorr_plot(fit, time=...)` |
 | Spatial autocorrelation | `mc.autocorr_plot(fit, variogram=True, coords=...)` |
 | Variogram numbers without a plot | `mc.residual_variogram(residuals, coords, method)` |
+| Spatial correlogram (Moran's I by distance) | `mc.autocorr_plot(fit, correlogram=True, coords=...)` |
 
 **Simulation-based residuals** (method of the R package DHARMa)
 

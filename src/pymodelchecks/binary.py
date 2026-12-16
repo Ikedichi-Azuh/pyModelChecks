@@ -59,7 +59,7 @@ def _calibration_line(y, p):
     return float(inter), float(slope)
 
 
-def binary_diagnostics(fit, n_bins: int = 10, plot: bool = True, figsize=(8, 3.4)):
+def binary_diagnostics(fit, n_bins: int = 10, plot: bool = True, figsize=(8, 4)):
     """Calibration, Brier score, Hosmer-Lemeshow test and a separation check
     for a 0/1 response (Logit, Probit or a binomial GLM).
 
@@ -162,6 +162,8 @@ def binary_diagnostics(fit, n_bins: int = 10, plot: bool = True, figsize=(8, 3.4
         a2.set(xlabel="Fitted probability", ylabel="Count")
         a2.set_title(f"Brier score {brier:.3f} (reference {ref:.3f})", fontsize=10)
         a2.legend(frameon=False, fontsize=8)
+        a1.set_box_aspect(1)
+        a2.set_box_aspect(1)
         for a in (a1, a2):
             _style(a)
             a.title.set_color(col if a is a1 else INK)

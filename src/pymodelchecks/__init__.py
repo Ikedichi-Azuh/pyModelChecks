@@ -2,8 +2,8 @@
 
 R-style diagnostic plots for statsmodels linear models and GLMs, a table of
 flagged observations, residuals against each predictor, and residual
-autocorrelation checks (ACF, PACF and variograms), formal tests of the model
-assumptions, influence measures, partial-residual and added-variable plots,
+autocorrelation checks (ACF, PACF, variograms and correlograms), formal
+tests of the model assumptions, influence measures, partial-residual and added-variable plots,
 collinearity checks and diagnostics for binary models, plus
 simulation-based (quantile) residuals following the method of the R package
 DHARMa (:mod:`pymodelchecks.simulated`).
@@ -11,11 +11,13 @@ DHARMa (:mod:`pymodelchecks.simulated`).
 
 from .model_plot import (
     ModelDiagnostics,
+    CorrelogramResult,
     VariogramResult,
     autocorr_plot,
     flagged_points,
     model_diagnostics,
     model_plot,
+    residual_correlogram,
     residual_variogram,
 )
 from .binary import BinaryDiagnostics, binary_diagnostics
@@ -29,10 +31,10 @@ from .simulated import *  # noqa: F401,F403
 from .simulated import __all__ as _simulated_all
 
 __all__ = [
-    "BinaryDiagnostics", "ModelDiagnostics", "VariogramResult", "added_variable_plot",
+    "BinaryDiagnostics", "CorrelogramResult", "ModelDiagnostics", "VariogramResult", "added_variable_plot",
     "autocorr_plot", "binary_diagnostics", "condition_indices", "durbin_watson_test",
     "dfbetas_plot", "flagged_points", "influence_measures", "influence_plot", "influence_thresholds", "model_diagnostics",
     "model_plot", "model_tests", "numerical_checks", "partial_residual_plot",
-    "predictor_plot", "residual_variogram", "vif", "simulated",
+    "predictor_plot", "residual_correlogram", "residual_variogram", "vif", "simulated",
 ] + list(_simulated_all)
 __version__ = "0.2.0"

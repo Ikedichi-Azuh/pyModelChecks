@@ -13,8 +13,9 @@
   leverage, Cook's distance)
 * `flagged_points()`: a table of the observations those plots point to
 * `predictor_plot()`: residuals against each predictor
-* `autocorr_plot()`: ACF, PACF and residual variograms for temporal and
-  spatial autocorrelation
+* `autocorr_plot()`: ACF, PACF, residual variograms and the spatial
+  correlogram (Moran's I by distance) for temporal and spatial
+  autocorrelation
 * `influence_measures()`, `influence_plot()`, `dfbetas_plot()`: DFBETAS,
   DFFITS and COVRATIO per observation
 * `partial_residual_plot()`, `added_variable_plot()`: is each effect linear,
@@ -211,7 +212,7 @@ plots per level.
 The smoother works as in `model_plot()`: by default (`smooth="robust"`)
 influential observations are left out of the red line and drawn in red.
 
-<img src="https://raw.githubusercontent.com/Ikedichi-Azuh/pyModelChecks/main/docs/predictor_plot.png" alt="predictor_plot showing a U shape in x" width="600">
+<img src="https://raw.githubusercontent.com/Ikedichi-Azuh/pyModelChecks/main/docs/predictor_plot.png" alt="predictor_plot showing a U shape in x" width="720">
 
 ```python
 fit = smf.ols("y ~ x + z + C(group)", df).fit()
@@ -241,19 +242,27 @@ with a time or space structure.
    spatial autocorrelation the points scatter around the dashed
    residual-variance line; a curve that rises and then levels off at the
    sill shows autocorrelation up to the range.
+4. With `correlogram=True`: the spatial correlogram, Moran's I of the
+   residuals per distance class, the same measure as R's
+   `ncf::correlog()`. Moran's I near the dashed line E[I] = −1/(n−1) means
+   no autocorrelation at that distance; positive values mean residuals
+   that far apart are alike. Each class is tested by permutation, and
+   classes with p < 0.05 are red. Where the variogram shows dissimilarity,
+   the correlogram shows correlation directly, with a test per distance.
 
-The variogram has a grey permutation envelope by default
+The variogram and the correlogram have a grey permutation envelope by default
 (`envelope=True`, `n_perm=99`): the residuals are shuffled over the
 locations, and the band holds the central 95% of the shuffled
 semivariances. Without spatial autocorrelation the points stay inside the
-band. Points below it at short distances mean nearby residuals are more
-alike than chance, which is positive spatial autocorrelation.
+band. On the variogram, points below it at short distances mean nearby
+residuals are more alike than chance, which is positive spatial
+autocorrelation; on the correlogram, the same shows as points above it.
 
 For GLS and GLSAR fits, `normalise=True` (the default) uses the normalized
 residuals, like R's `resid(fit, type = "normalized")`, so the plot shows
 whether the fitted correlation structure removed the autocorrelation.
 
-<img src="https://raw.githubusercontent.com/Ikedichi-Azuh/pyModelChecks/main/docs/autocorr_plot.png" alt="autocorr_plot with ACF, PACF and both variograms" width="600">
+<img src="https://raw.githubusercontent.com/Ikedichi-Azuh/pyModelChecks/main/docs/autocorr_plot.png" alt="autocorr_plot with ACF, PACF, both variograms and the correlogram" width="600">
 
 ```python
 # time series: lm vs GLSAR (AR(1) errors)
@@ -265,6 +274,8 @@ mc.autocorr_plot(gfit, normalise=False)   # raw residuals still show the AR(1)
 # spatial data: add variograms (both models side by side, or pick one)
 mc.autocorr_plot(fit, variogram=True, coords=(df["x_m"], df["y_m"]))
 mc.autocorr_plot(fit, variogram=True, method="spherical", coords=df[["x_m", "y_m"]])
+mc.autocorr_plot(fit, correlogram=True, coords=df[["x_m", "y_m"]])   # Moran's I by distance
+mc.autocorr_plot(fit, variogram=True, correlogram=True, coords=df[["x_m", "y_m"]])  # all
 ```
 
 | Option | Values |
@@ -274,14 +285,17 @@ mc.autocorr_plot(fit, variogram=True, method="spherical", coords=df[["x_m", "y_m
 | `normalise` | GLS/GLSAR only. `True` (default): normalized residuals. `False`: raw residuals / σ, which still carry the modelled correlation |
 | `variogram` | `False` (default). `True` adds the residual variogram; needs `coords` |
 | `method` | `"spherical"` or `"exponential"`; omitted, both are drawn. Only valid with `variogram=True` |
+| `correlogram` | `False` (default). `True` adds the spatial correlogram (Moran's I per distance class); needs `coords` |
 | `coords` | projected spatial coordinates: an (n, 2) array or a tuple `(x, y)` |
-| `envelope`, `n_perm` | permutation envelope on the variogram (default `True`, 99 permutations) |
-| `figsize`, `title` | figure size and title. ACF and PACF sit on the top row; with both variogram models the figure is 2×2, with one model its panel is centred below |
+| `envelope`, `n_perm` | permutation envelope on the variogram and correlogram, and the correlogram's p-values (default `True`, 99 permutations) |
+| `figsize`, `title` | figure size and title. ACF and PACF sit on the top row; variograms and correlogram on the bottom row (one panel is centred, two or three fill the row) |
 
 `mc.residual_variogram(residuals, coords, method)` returns the binned
 semivariances and the fitted nugget, sill and range; the figure also keeps
 them in `fig.variogram`. The exponential model's range is the practical
-range (95% of the sill).
+range (95% of the sill). `mc.residual_correlogram(residuals, coords)`
+returns Moran's I, the pair counts, the permutation p-values and the
+envelope per distance class; the figure keeps them in `fig.correlogram`.
 
 Distances are Euclidean. Use projected coordinates with linear distance
 units (for example metres). Do not pass longitude and latitude in degrees:
