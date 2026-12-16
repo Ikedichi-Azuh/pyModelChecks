@@ -389,10 +389,11 @@ def temporal_residual_plot(result: SimulatedResiduals, time, ax=None, test=None,
     if ax.shape[0] > 1 and test is not None:
         # one test for the whole residual series: centred below all panels
         sig = test.p_value < 0.05
+        # the leading blank line keeps the text clear of the "Lag" labels
         ax[0].figure.supxlabel(
-            f"{test.name}: p = {round(test.p_value, 5):g}, "
+            f"\n{test.name}: p = {round(test.p_value, 5):g}, "
             f"deviation {'significant' if sig else 'n.s.'}",
-            fontsize=11, color="red" if sig else INK)
+            fontsize=11, color="red" if sig else INK, linespacing=0.8)
     for a_ in ax:
         a_.set_box_aspect(1)
     return ax
