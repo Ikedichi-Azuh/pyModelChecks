@@ -523,7 +523,7 @@ plt.show()
 md(r"""
 ### Temporal autocorrelation
 
-The Nile flow, fitted with a straight line over time: the Durbin-Watson test on the scaled residuals finds autocorrelation. The ACF panel shows the spikes beyond the 95% bounds in red.
+The Nile flow, fitted with a straight line over time: the Durbin-Watson test on the scaled residuals finds autocorrelation. The ACF and PACF panels show the spikes beyond the 95% bounds in red. The PACF has a single red spike at lag 1, the signature of AR(1) errors.
 """)
 code(r"""
 from statsmodels.datasets import nile

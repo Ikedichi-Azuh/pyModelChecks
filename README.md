@@ -481,14 +481,14 @@ simulations (for example posterior predictive draws) to
 | `outlier_test()` | observations outside all simulations |
 | `quantile_test()` | residual quantiles against predictions |
 | `categorical_test()` | residuals within the levels of a factor |
-| `temporal_autocorrelation_test()` | Durbin-Watson test, residuals over time and ACF |
+| `temporal_autocorrelation_test()` | Durbin-Watson test, residuals over time, ACF and PACF |
 | `spatial_autocorrelation_test()` | Moran's I and a residual map |
 | `phylogenetic_autocorrelation_test()` | Moran's I on a phylogenetic distance matrix |
 | `generic_test()` | any summary statistic you define |
 | `residual_tests()` | uniformity, dispersion, outliers and zero-inflation at once |
 
-In the autocorrelation plot, ACF spikes beyond the 95% bounds are drawn in
-red:
+In the autocorrelation plot, ACF and PACF spikes beyond the 95% bounds are
+drawn in red:
 
 ![Temporal autocorrelation](https://raw.githubusercontent.com/Ikedichi-Azuh/pyModelChecks/main/docs/temporal_residual_plot.png)
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The temporal residual plot (`temporal_residual_plot()`, and `temporal_autocorrelation_test(..., plot=True)`) has a third panel with the partial autocorrelation function (PACF), with spikes beyond the 95% bounds in red, as in `autocorr_plot()`. The PACF matches R's `pacf()`. `pacf=False` gives the two-panel layout.
+- PACF panels (here and in `autocorr_plot()`) now show lag 0, which is always 1 and never red, so the lag-1 spike can't be mistaken for lag 0. The 95% bounds apply from lag 1.
+- In that plot, the Durbin-Watson test result is now centred below the panels, as it concerns the whole residual series, not only the ACF panel.
+
 ## 0.2.0 (2026-12-15)
 
 - New: simulation-based (quantile) residuals in `pymodelchecks.simulated`, also available at the top level. `simulate_residuals()` simulates from a fitted model (statsmodels GLM, GLMGam, OLS/WLS, GLS, GLSAR, BetaModel, count, binary and zero-inflated models, MixedLM, Bayesian mixed GLMs, pyGAM, python-gls); `create_simulated_residuals()` takes your own simulations. Tests: `uniformity_test()`, `dispersion_test()`, `zero_inflation_test()`, `outlier_test()`, `quantile_test()`, `categorical_test()`, `temporal_autocorrelation_test()`, `spatial_autocorrelation_test()`, `phylogenetic_autocorrelation_test()`, `generic_test()` and `residual_tests()`. Plots: `simulated_residual_plot()`, `uniform_qq_plot()`, `simulated_residual_vs_plot()`, `simulated_residual_hist()`, `temporal_residual_plot()`, `spatial_residual_plot()`. The method follows the R package DHARMa (version 0.5.1); this is an independent implementation, see "Based on DHARMa" in the README.
