@@ -73,7 +73,7 @@ res = mc.create_simulated_residuals(sims, observed, fitted, integer_response=Tru
 | `outlier_test()` | observations outside all simulations |
 | `quantile_test()` | residual quantiles against predictions |
 | `categorical_test()` | residuals within the levels of a factor |
-| `temporal_autocorrelation_test()` | Durbin-Watson test, residuals over time and ACF |
+| `temporal_autocorrelation_test()` | Durbin-Watson test, residuals over time, ACF and PACF |
 | `spatial_autocorrelation_test()` | Moran's I and a residual map |
 | `phylogenetic_autocorrelation_test()` | Moran's I on a phylogenetic correlation matrix |
 | `generic_test()` | any summary statistic you define |
@@ -85,7 +85,7 @@ res = mc.create_simulated_residuals(sims, observed, fitted, integer_response=Tru
 | `uniform_qq_plot()` | QQ plot against the uniform distribution |
 | `simulated_residual_vs_plot()` | residuals against predictions, a predictor or a factor |
 | `simulated_residual_hist()` | histogram of the scaled residuals |
-| `temporal_residual_plot()` | residuals over time and their ACF |
+| `temporal_residual_plot()` | residuals over time, their ACF and PACF |
 | `spatial_residual_plot()` | map of the residuals |
 
 `recalculate_residuals(res, group=...)` aggregates residuals per group, for
@@ -101,11 +101,15 @@ mc.spatial_autocorrelation_test(res, x=x, y=y, plot=True)
 ```
 
 The temporal test is the Durbin-Watson test on the scaled residuals. The
-plot shows the residuals over time and their autocorrelation function;
-spikes beyond the 95% bounds are drawn in red.
+plot shows the residuals over time, their autocorrelation function (ACF)
+and their partial autocorrelation function (PACF); spikes beyond the 95%
+bounds are drawn in red. The PACF helps to choose an error model: for AR(p)
+errors it cuts off after lag p, so a single red spike at lag 1 points to
+AR(1) errors. Use `temporal_residual_plot(res, t, pacf=False)` for the
+two-panel layout of DHARMa.
 
 :::{image} ../temporal_residual_plot.png
-:alt: Residuals over time and their ACF, with significant spikes in red
+:alt: Residuals over time, their ACF and PACF, with significant spikes in red
 :class: pmc-figure
 :::
 

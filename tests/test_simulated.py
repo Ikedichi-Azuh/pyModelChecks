@@ -761,3 +761,25 @@ def test_acf_spikes_beyond_bounds_are_red():
     colours = {to_hex(c) for coll in acf_ax.collections for c in coll.get_colors()}
     assert ALERT in colours
     plt.close("all")
+
+
+def test_temporal_plot_has_pacf_panel():
+    import matplotlib.pyplot as plt
+    from matplotlib.colors import to_hex
+    from pymodelchecks.simulated.plotting import ALERT, temporal_residual_plot
+
+    rng = np.random.default_rng(5)
+    n = 200
+    e = np.zeros(n)
+    for i in range(1, n):
+        e[i] = 0.7 * e[i - 1] + rng.normal()
+    fit = sm.OLS(1 + e, np.ones((n, 1))).fit()
+    res = dh.simulate_residuals(fit, seed=1)
+    axes = temporal_residual_plot(res, np.arange(n))
+    assert len(axes) == 3 and axes[2].get_ylabel() == "Partial ACF"
+    # AR(1): the lag-1 partial autocorrelation is beyond the bounds (red)
+    red = [c for c in axes[2].collections
+           if ALERT in {to_hex(x) for x in c.get_colors()}]
+    assert red and red[0].get_segments()[0][0][0] == 1
+    assert len(temporal_residual_plot(res, np.arange(n), pacf=False)) == 2
+    plt.close("all")

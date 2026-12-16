@@ -322,12 +322,36 @@ def _test_legend(ax, test):
             bbox=dict(facecolor="white", edgecolor="none", alpha=0.85, pad=1))
 
 
-def temporal_residual_plot(result: SimulatedResiduals, time, ax=None, test=None):
-    """Residuals over time and their autocorrelation function, as the plot
-    of DHARMa's ``testTemporalAutocorrelation()``."""
+def _corr_panel(ax, lags, vals, ci, ylabel, title):
+    """Spikes of an ACF/PACF with 95% bounds; spikes beyond them in red."""
+    out = (np.abs(vals) > ci) & (lags > 0)
+    ax.vlines(lags[~out], 0, vals[~out], color=INK, lw=1.5)
+    ax.vlines(lags[out], 0, vals[out], color=ALERT, lw=1.5)
+    ax.axhline(ci, color="blue", ls="--", lw=1)
+    ax.axhline(-ci, color="blue", ls="--", lw=1)
+    ax.axhline(0, color=INK, lw=1)
+    ax.set_xlabel("Lag")
+    ax.set_ylabel(ylabel)
+    ax.set_title(title, fontsize=11)
+    ax.set_ylim(-1.05, 1.05)
+
+
+def temporal_residual_plot(result: SimulatedResiduals, time, ax=None, test=None,
+                           pacf: bool = True):
+    """Residuals over time, their autocorrelation function (ACF) and their
+    partial autocorrelation function (PACF).
+
+    The first two panels are the plot of DHARMa's
+    ``testTemporalAutocorrelation()``; the PACF panel is an addition that
+    helps to pick the order of an AR error model (for AR(p) errors the
+    PACF cuts off after lag p). Spikes beyond the 95% bounds are red.
+    Use ``pacf=False`` (or pass two axes) for the two-panel DHARMa layout.
+    """
     plt = _plt()
     if ax is None:
-        _, ax = plt.subplots(1, 2, figsize=(8, 4.2), constrained_layout=True)
+        n_panels = 3 if pacf else 2
+        _, ax = plt.subplots(1, n_panels, figsize=(4 * n_panels, 4.2),
+                             constrained_layout=True)
     ax = np.atleast_1d(ax)
     time = np.asarray(time)
     o = np.argsort(time, kind="stable")
@@ -345,24 +369,21 @@ def temporal_residual_plot(result: SimulatedResiduals, time, ax=None, test=None)
     if ax.shape[0] > 1:
         z = r - r.mean()
         max_lag = min(int(np.floor(10 * np.log10(len(z)))), len(z) - 1)
-        acf = [1.0] + [np.sum(z[k:] * z[:-k]) / np.sum(z**2)
-                       for k in range(1, max_lag + 1)]
+        acf = np.asarray([1.0] + [np.sum(z[k:] * z[:-k]) / np.sum(z**2)
+                                  for k in range(1, max_lag + 1)])
         ci = 1.96 / np.sqrt(len(z))
-        acf = np.asarray(acf)
-        lags = np.arange(max_lag + 1)
-        # spikes beyond the 95% bounds (lag > 0) in red: autocorrelation
-        out = (np.abs(acf) > ci) & (lags > 0)
-        ax[1].vlines(lags[~out], 0, acf[~out], color=INK, lw=1.5)
-        ax[1].vlines(lags[out], 0, acf[out], color=ALERT, lw=1.5)
-        ax[1].axhline(ci, color="blue", ls="--", lw=1)
-        ax[1].axhline(-ci, color="blue", ls="--", lw=1)
-        ax[1].axhline(0, color=INK, lw=1)
-        ax[1].set_xlabel("Lag")
-        ax[1].set_ylabel("ACF")
-        ax[1].set_title("Autocorrelation", fontsize=11)
-        ax[1].set_ylim(-1.05, 1.05)
+        _corr_panel(ax[1], np.arange(max_lag + 1), acf, ci, "ACF", "Autocorrelation")
         _test_legend(ax[1], test)
         _style(ax[1])
+        if ax.shape[0] > 2:
+            from statsmodels.tsa.stattools import pacf as _pacf
+
+            # Yule-Walker on the biased ACF, as R's pacf(); lags start at 1
+            pac = _pacf(z, nlags=max_lag, method="ywm")[1:]
+            _corr_panel(ax[2], np.arange(1, max_lag + 1), pac, ci, "Partial ACF",
+                        "Partial autocorrelation")
+            ax[2].set_xlim(ax[1].get_xlim())
+            _style(ax[2])
     for a_ in ax:
         a_.set_box_aspect(1)
     return ax
