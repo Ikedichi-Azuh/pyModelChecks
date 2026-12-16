@@ -654,10 +654,8 @@ def _plot_variogram(ax, vg, method, pt):
 def _plot_correlogram(ax, cg, pt):
     if cg.envelope is not None:
         ax.fill_between(cg.distance, cg.envelope[0], cg.envelope[1],
-                        color=INK_2, alpha=0.18, lw=0, zorder=0,
-                        label="permutation envelope")
-    ax.axhline(cg.expected, color=INK, ls="--", lw=1.2, zorder=1,
-               label=f"no autocorrelation, E[I] = {cg.expected:.3g}")
+                        color=INK_2, alpha=0.18, lw=0, zorder=0)
+    ax.axhline(cg.expected, color=INK, ls="--", lw=1.2, zorder=1)
     ax.plot(cg.distance, cg.moran_i, color=pt["color"], lw=1.2, zorder=2)
     sig = (cg.p_value < 0.05) if cg.p_value is not None else np.zeros(
         cg.distance.shape[0], bool)
@@ -665,7 +663,7 @@ def _plot_correlogram(ax, cg, pt):
                color=pt["color"], zorder=3)
     if sig.any():
         ax.scatter(cg.distance[sig], cg.moran_i[sig], s=pt.get("s", 22),
-                   color=ALERT, zorder=4, label="p < 0.05 (permutation)")
+                   color=ALERT, zorder=4)
     lo = min(float(np.nanmin(cg.moran_i)), cg.expected)
     hi = max(float(np.nanmax(cg.moran_i)), cg.expected)
     if cg.envelope is not None:
@@ -676,7 +674,18 @@ def _plot_correlogram(ax, cg, pt):
     ax.set_xlabel("Distance")
     ax.set_ylabel("Moran's I")
     ax.set_title("Correlogram (Moran's I)", fontsize=11)
-    ax.legend(loc="upper right", fontsize=8, frameon=False)
+    from matplotlib.lines import Line2D
+    from matplotlib.patches import Patch
+
+    handles = [Line2D([], [], color=INK, ls="--", lw=1.2)]
+    labels = [f"E[I] = {cg.expected:.3g}"]
+    if cg.envelope is not None:
+        handles.insert(0, Patch(color=INK_2, alpha=0.18, lw=0))
+        labels.insert(0, "permutation envelope")
+    if sig.any():
+        handles.append(Line2D([], [], ls="", marker="o", ms=5, color=ALERT))
+        labels.append("p < 0.05")
+    ax.legend(handles, labels, loc="upper right", fontsize=8, frameon=False)
 
 
 def model_plot(fit, figsize=(11, 6.4), id_n: int = 3, title=None,
@@ -974,7 +983,7 @@ def model_plot(fit, figsize=(11, 6.4), id_n: int = 3, title=None,
             ax_ck.annotate(f"{d.labels[i]} ({ck[i]:.2g})", (idx[i], top),
                            xytext=(-6, -12), textcoords="offset points",
                            fontsize=8, color=INK, ha="right")
-    ax_ck.legend(loc="upper center", fontsize=8, frameon=False)
+    ax_ck.legend(loc="center", fontsize=8, frameon=False)
     _label_top(ax_ck, idx, np.minimum(ck, top), np.where(over, 0.0, ck),
                d.labels, id_n)
     ax_ck.set_ylim(0, top)
@@ -1001,6 +1010,8 @@ def model_plot(fit, figsize=(11, 6.4), id_n: int = 3, title=None,
                    bbox_to_anchor=(0.5, 0.955), ncol=len(handles), fontsize=8,
                    frameon=False, handletextpad=0.3, columnspacing=1.5)
         rect = (0, 0, 1, 0.95)
+    for ax in axes:
+        ax.set_box_aspect(1)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         fig.tight_layout(rect=rect)
@@ -1174,8 +1185,10 @@ def autocorr_plot(fit, time=None, nlags=None, normalise: bool = True,
                          fontsize=11)
         elif kind == "correlogram":
             _plot_correlogram(ax, cg, dict(s=22, color=POINT))
+            ax.set_box_aspect(1)
         else:
             _plot_variogram(ax, vg, kind, dict(s=22, color=POINT, zorder=2))
+            ax.set_box_aspect(1)
         _style(ax)
     fig.suptitle(title if title is not None else _fit_title(fit),
                  fontsize=12, color=INK)

@@ -80,7 +80,7 @@ def _term_values(fit, term):
     return None
 
 
-def _grid(n_panels, ncols, figsize, w=3.6, h=3.0):
+def _grid(n_panels, ncols, figsize, w=3.6, h=3.6):
     import matplotlib.pyplot as plt
 
     ncols = max(1, min(ncols, n_panels))
@@ -158,6 +158,7 @@ def partial_residual_plot(fit, terms=None, ncols: int = 3, figsize=None, title=N
         ax.set_xlabel(term)
         ax.set_ylabel("Component + residual")
         ax.set_title(f"Partial residuals: {term}", fontsize=10)
+        ax.set_box_aspect(1)
         _style(ax)
     fig.suptitle(title if title is not None else _model_title(fit), fontsize=12, color=INK)
     fig.tight_layout()
@@ -209,6 +210,7 @@ def added_variable_plot(fit, ncols: int = 3, figsize=None, title=None, id_n: int
         ax.set_xlabel(f"{names[j]} | others")
         ax.set_ylabel(f"{y_name} | others")
         ax.set_title(f"Added variable: {names[j]}  (slope {beta[j]:.3g})", fontsize=10)
+        ax.set_box_aspect(1)
         _style(ax)
     fig.suptitle(title if title is not None else _model_title(fit), fontsize=12, color=INK)
     fig.tight_layout()

@@ -115,7 +115,7 @@ def predictor_plot(fit, X=None, ncols: int = 3, figsize=None, title=None,
     ncols = max(1, min(ncols, k))
     nrows = int(np.ceil(k / ncols))
     if figsize is None:
-        figsize = (3.6 * ncols, 3.0 * nrows)
+        figsize = (3.6 * ncols, 3.6 * nrows)
     fig, axes = plt.subplots(nrows, ncols, figsize=figsize, squeeze=False)
     axes = list(axes.ravel())
     ref = dict(color=INK, ls="--", lw=1.2, zorder=1)
@@ -162,6 +162,7 @@ def predictor_plot(fit, X=None, ncols: int = 3, figsize=None, title=None,
         ax.set_xlabel(str(col))
         ax.set_ylabel(ylabel)
         ax.set_title(f"Residuals vs {col}", fontsize=11)
+        ax.set_box_aspect(1)
         _style(ax)
     for ax in axes[k:]:
         ax.set_visible(False)
