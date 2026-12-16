@@ -380,11 +380,11 @@ def temporal_residual_plot(result: SimulatedResiduals, time, ax=None, test=None,
         if ax.shape[0] > 2:
             from statsmodels.tsa.stattools import pacf as _pacf
 
-            # Yule-Walker on the biased ACF, as R's pacf(); lags start at 1
-            pac = _pacf(z, nlags=max_lag, method="ywm")[1:]
-            _corr_panel(ax[2], np.arange(1, max_lag + 1), pac, ci, "Partial ACF",
+            # Yule-Walker on the biased ACF, as R's pacf(); lag 0 is shown
+            # (always 1, as in the ACF), the bounds apply from lag 1
+            pac = _pacf(z, nlags=max_lag, method="ywm")
+            _corr_panel(ax[2], np.arange(max_lag + 1), pac, ci, "Partial ACF",
                         "Partial autocorrelation")
-            ax[2].set_xlim(ax[1].get_xlim())
             _style(ax[2])
     if ax.shape[0] > 1 and test is not None:
         # one test for the whole residual series: show it above all panels

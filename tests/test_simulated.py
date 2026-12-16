@@ -781,6 +781,11 @@ def test_temporal_plot_has_pacf_panel():
     red = [c for c in axes[2].collections
            if ALERT in {to_hex(x) for x in c.get_colors()}]
     assert red and red[0].get_segments()[0][0][0] == 1
+    # lag 0 is shown, equals 1 and is never red
+    segs = [seg for c in axes[2].collections for seg in c.get_segments()]
+    lag0 = [seg for seg in segs if seg[0][0] == 0]
+    assert len(lag0) == 1 and np.isclose(lag0[0][1][1], 1.0)
+    assert all(seg[0][0] != 0 for seg in red[0].get_segments())
     assert len(temporal_residual_plot(res, np.arange(n), pacf=False)) == 2
     plt.close("all")
 

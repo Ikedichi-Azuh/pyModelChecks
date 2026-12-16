@@ -516,11 +516,11 @@ def _plot_acf(ax, r, nlags, partial, pt_color):
 
     n = r.shape[0]
     if partial:
-        vals = _pacf(r, nlags=nlags, method="ywm")[1:]
-        lags = np.arange(1, nlags + 1)
+        # lag 0 included (always 1, as in the ACF); the bounds apply from lag 1
+        vals = _pacf(r, nlags=nlags, method="ywm")
     else:
         vals = _acf(r, nlags=nlags, fft=True)
-        lags = np.arange(0, nlags + 1)
+    lags = np.arange(0, nlags + 1)
     band = 1.96 / np.sqrt(n)
     out = (np.abs(vals) > band) & (lags > 0)
     ax.vlines(lags[~out], 0, vals[~out], color=pt_color, lw=1.6)
@@ -529,9 +529,8 @@ def _plot_acf(ax, r, nlags, partial, pt_color):
     for yv in (-band, band):
         ax.axhline(yv, color=CURVE_OK, ls="--", lw=1.2, zorder=1)
     lo = min(-0.25, float(np.min(vals)) - 0.05, -band * 1.3)
-    ax.set_ylim(lo, 1.05 if not partial else max(0.25, float(np.max(vals)) + 0.05,
-                                                  band * 1.3))
-    ax.set_xlim(-0.5 if not partial else 0.5, nlags + 0.5)
+    ax.set_ylim(lo, 1.05)
+    ax.set_xlim(-0.5, nlags + 0.5)
     ax.set_xlabel("Lag")
     ax.set_ylabel("Partial ACF" if partial else "ACF")
     return vals
