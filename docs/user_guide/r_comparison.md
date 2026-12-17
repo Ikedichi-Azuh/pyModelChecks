@@ -35,5 +35,10 @@
   `loo::loo()`, `loo::waic()` and `loo::stacking_weights()` on the same
   log-likelihood matrices: ELPD, LOOIC, WAIC and the Pareto k values to
   1e-8 (`tests/fixtures/compare/make_compare_reference.R`).
+* mgcv 1.9 `influence.gam()` and `cooks.distance.gam()` for pyGAM
+  (`LinearGAM`, `PoissonGAM`) and statsmodels `GLMGam` fits, with the same
+  penalized problem given to mgcv through `paraPen`: leverage, Cook's
+  distance and standardized residuals to 1e-5
+  (`tests/fixtures/gam/make_gam_reference.R`).
 
 `tests/fixtures/make_r_reference.R` regenerates the reference numbers.

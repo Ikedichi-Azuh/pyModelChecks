@@ -119,7 +119,8 @@ mc.simulated_residual_plot(res) # QQ plot and residuals vs predicted, with tests
 ```
 
 statsmodels OLS, WLS, GLS, GLSAR, GLMs and discrete count and binary models,
-fitted with formulas or arrays. The simulation-based residuals also cover
+fitted with formulas or arrays; `model_plot()` also takes GAMs (statsmodels
+GLMGam and pyGAM). The simulation-based residuals also cover
 GLMGam, MixedLM, Bayesian mixed GLMs, zero-inflated and beta models, pyGAM
 and python-gls, and any model for which you can simulate new data.
 

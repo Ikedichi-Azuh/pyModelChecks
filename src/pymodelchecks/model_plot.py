@@ -182,12 +182,114 @@ def _gls_diagnostics(fit) -> ModelDiagnostics:
     )
 
 
-def model_diagnostics(fit) -> ModelDiagnostics:
+class _PyGAMData:
+    def __init__(self, row_labels):
+        self.row_labels = row_labels
+
+
+def _is_pygam(fit) -> bool:
+    return type(fit).__module__.split(".")[0] == "pygam"
+
+
+class _PyGAMFit:
+    """Wraps a fitted pyGAM model with the data it was fitted to, so the
+    classic diagnostics can treat it like a statsmodels result."""
+
+    def __init__(self, gam, X, y, weights=None):
+        if X is None or y is None:
+            raise ValueError(
+                "pyGAM models do not keep their data: pass the fitting data, "
+                "e.g. model_plot(gam, X=X, y=y)")
+        labels = getattr(X, "index", None)
+        self.gam = gam
+        self.X = np.asarray(X, float)
+        if self.X.ndim == 1:
+            self.X = self.X[:, None]
+        self.y = np.asarray(y, float).ravel()
+        self.weights = (np.ones_like(self.y) if weights is None
+                        else np.asarray(weights, float).ravel())
+        model_cls = type(type(gam).__name__, (), {})
+        self.model = model_cls()
+        self.model.data = _PyGAMData(None if labels is None else np.asarray(labels))
+        self.model.family = None
+
+
+def _as_fit(fit, X=None, y=None, weights=None):
+    if isinstance(fit, _PyGAMFit):
+        return fit
+    if _is_pygam(fit):
+        return _PyGAMFit(fit, X, y, weights)
+    return fit
+
+
+def _pygam_diagnostics(f) -> ModelDiagnostics:
+    """Penalized-GAM diagnostics for pyGAM, as mgcv defines them: leverage
+    from the penalized hat matrix, Cook's distance with the effective
+    degrees of freedom, dispersion from the Pearson residuals."""
+    import scipy.sparse as sps
+
+    gam, X, y, w0 = f.gam, f.X, f.y, f.weights
+    dist = gam.distribution
+    dname = type(dist).__name__
+    B = gam._modelmat(X)
+    B = B.toarray() if sps.issparse(B) else np.asarray(B, float)
+    eta = np.asarray(B @ gam.coef_, float).ravel()
+    mu = np.asarray(gam.link.mu(eta, dist), float).ravel()
+    sw = np.asarray(gam._W(mu, w0, y).diagonal(), float)   # sqrt IRLS weights
+    m = B.shape[1]
+    P = gam._P()
+    P = P.toarray() if sps.issparse(P) else np.asarray(P, float)
+    if getattr(gam.terms, "hasconstraint", False):
+        C = gam._C()
+        P = P + (C.toarray() if sps.issparse(C) else np.asarray(C, float))
+    eps = np.finfo(float).eps
+    A = B * sw[:, None]
+    M = A.T @ A + P + np.sqrt(eps) * np.eye(m)
+    h = np.sum((A @ np.linalg.inv(M)) * A, axis=1)
+    p = float(np.sum(h))                                   # effective df
+    n = y.shape[0]
+    V = np.asarray(dist.V(mu), float)
+    levels = getattr(dist, "levels", None)
+    if dname == "BinomialDist" and levels is not None:
+        lv = np.broadcast_to(np.asarray(levels, float), (n,))
+        V = mu * (1 - mu / lv)
+    pear = (y - mu) * np.sqrt(w0) / np.sqrt(V)
+    dev = np.asarray(gam.deviance_residuals(X, y, weights=w0), float).ravel()
+    fixed_scale = dname in {"PoissonDist", "BinomialDist"}
+    scale = 1.0 if fixed_scale else float(np.sum(pear**2) / max(n - p, 1.0))
+    one_minus_h = np.clip(1.0 - h, 1e-12, None)
+    std = dev / np.sqrt(scale * one_minus_h)
+    std_p = pear / np.sqrt(scale * one_minus_h)
+    cooks = std_p**2 * h / (p * one_minus_h)
+    lik = np.sign(dev) * np.sqrt(dev**2 + h * pear**2 / one_minus_h)
+    if fixed_scale:
+        disp_i = np.ones(n)
+    else:
+        tot = np.sum(dev**2)
+        disp_i = np.clip((tot - dev**2 / one_minus_h) / max(n - p - 1, 1.0), 1e-12, None)
+    stud = lik / np.sqrt(disp_i)
+    identity = type(gam.link).__name__ == "IdentityLink"
+    return ModelDiagnostics(
+        eta, dev, std, std_p, h, cooks, p, _row_labels(f, n),
+        "Fitted values" if identity else "Predicted values (linear predictor)",
+        "Residuals" if dname == "NormalDist" else "Deviance residuals",
+        "Standardized residuals", stud, scale, bool(fixed_scale),
+    )
+
+
+def model_diagnostics(fit, X=None, y=None, weights=None) -> ModelDiagnostics:
     """Compute residuals, leverage and Cook's distances for a fitted model.
 
-    Supports statsmodels OLS, WLS, GLS, GLSAR, GLM (all families) and the
-    discrete models Poisson, NegativeBinomial(P), Logit and Probit.
+    Supports statsmodels OLS, WLS, GLS, GLSAR, GLM (all families), GLMGam,
+    the discrete models Poisson, NegativeBinomial(P), Logit and Probit, and
+    pyGAM models. For GAMs (GLMGam, pyGAM) leverage comes from the penalized
+    hat matrix and Cook's distance uses the effective degrees of freedom, as
+    mgcv's ``influence.gam()`` and ``cooks.distance.gam()``. pyGAM models do
+    not keep their data: pass ``X``, ``y`` (and ``weights`` if used).
     """
+    fit = _as_fit(fit, X, y, weights)
+    if isinstance(fit, _PyGAMFit):
+        return _pygam_diagnostics(fit)
     model = getattr(fit, "model", None)
     name = type(model).__name__
     if name in {"GLS", "GLSAR"}:
@@ -223,8 +325,13 @@ def model_diagnostics(fit) -> ModelDiagnostics:
         # (e.g. Gamma/log, probit).
         X = np.asarray(model.exog, float)
         w = _working_weights(fit, name, is_glm)
-        Q, _ = np.linalg.qr(X * np.sqrt(w)[:, None])
-        h = np.sum(Q**2, axis=1)
+        is_gam = name == "GLMGam"
+        if is_gam:
+            # penalized hat matrix X (X'WX + S)^-1 X'W, as mgcv's model$hat
+            h = np.asarray(fit.get_hat_matrix_diag(observed=False), float)
+        else:
+            Q, _ = np.linalg.qr(X * np.sqrt(w)[:, None])
+            h = np.sum(Q**2, axis=1)
         if is_glm:
             scale = float(fit.scale)
             dev = np.asarray(fit.resid_deviance, float)
@@ -243,7 +350,8 @@ def model_diagnostics(fit) -> ModelDiagnostics:
         one_minus_h = np.clip(1.0 - h, 1e-12, None)
         std = resid / np.sqrt(scale * one_minus_h)
         std_p = pear / np.sqrt(scale * one_minus_h)
-        n_par = int(np.linalg.matrix_rank(X))
+        # GAMs: effective degrees of freedom, as mgcv's cooks.distance.gam()
+        n_par = float(np.sum(h)) if is_gam else int(np.linalg.matrix_rank(X))
         cooks = std_p**2 * h / (n_par * one_minus_h)
         std_label = "Standardized residuals"
         # Studentized residuals as in R's rstudent.glm (Williams' likelihood
@@ -251,7 +359,7 @@ def model_diagnostics(fit) -> ModelDiagnostics:
         # leave-one-out dispersion estimate (fixed at 1 for Poisson /
         # binomial-type models). For a Gaussian GLM this equals the usual
         # externally studentized residual.
-        p = int(len(fit.params))
+        p = n_par if is_gam else int(len(fit.params))
         n = h.shape[0]
         lik = np.sign(resid) * np.sqrt(resid**2 + h * pear**2 / one_minus_h)
         fam = getattr(model, "family", None)
@@ -266,14 +374,14 @@ def model_diagnostics(fit) -> ModelDiagnostics:
             disp_i = np.clip(disp_i, 1e-12, None)
         stud = lik / np.sqrt(disp_i)
         return ModelDiagnostics(
-            fitted, resid, std, std_p, h, cooks, p,
+            fitted, resid, std, std_p, h, cooks, n_par if is_gam else p,
             _row_labels(fit, h.shape[0]), "Predicted values (linear predictor)",
             resid_label, std_label, stud, scale,
             bool(fixed_scale),
         )
     raise NotImplementedError(
-        f"model_plot() supports OLS, WLS, GLS, GLSAR, GLM and discrete "
-        f"count/binary models; "
+        f"model_plot() supports OLS, WLS, GLS, GLSAR, GLM, GLMGam, pyGAM and "
+        f"discrete count/binary models; "
         f"got {name}."
     )
 
@@ -690,7 +798,8 @@ def _plot_correlogram(ax, cg, pt):
 
 def model_plot(fit, figsize=(10.5, 7.8), id_n: int = 3, title=None,
                qq_line: str = "quartiles", linetype: str = "dashed",
-               ylim=3, cook_ylim="auto", smooth: str | None = "robust"):
+               ylim=3, cook_ylim="auto", smooth: str | None = "robust",
+               X=None, y=None, weights=None):
     """Classic diagnostic plots for a fitted model in one 2x3 figure.
 
     For autocorrelation checks (ACF, PACF, variograms) see
@@ -785,6 +894,7 @@ def model_plot(fit, figsize=(10.5, 7.8), id_n: int = 3, title=None,
         raise ValueError('linetype must be "dashed" or "solid"')
     if smooth not in ("robust", "lowess", None):
         raise ValueError('smooth must be "robust", "lowess" or None')
+    fit = _as_fit(fit, X, y, weights)
     d = model_diagnostics(fit)
     infl = _smooth_excluded(d, smooth)
     keep = ~infl
@@ -1200,7 +1310,7 @@ def autocorr_plot(fit, time=None, nlags=None, normalise: bool = True,
     return fig
 
 
-def flagged_points(fit, all_rows: bool = False):
+def flagged_points(fit, all_rows: bool = False, X=None, y=None, weights=None):
     """Table of observations that the diagnostic panels draw attention to.
 
     Flags, with the usual rules of thumb:
@@ -1218,7 +1328,7 @@ def flagged_points(fit, all_rows: bool = False):
     """
     import pandas as pd
 
-    d = model_diagnostics(fit)
+    d = model_diagnostics(fit, X, y, weights)
     n = d.leverage.shape[0]
     p = d.n_params
     df = pd.DataFrame({
