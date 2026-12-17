@@ -129,8 +129,10 @@ def compare_performance(*models, names=None, metrics="all", rank: bool = False,
     estimator : {"ML", "REML"}
         Likelihood used for the information criteria of mixed models.
     X, y, weights
-        The data pyGAM models were fitted to (pyGAM does not keep it); used
-        for every pyGAM model in the comparison.
+        The data pyGAM models were fitted to (pyGAM does not keep it). One
+        value is used for every pyGAM model; when the models use different
+        data, pass a dict keyed by model name, e.g.
+        ``X={"gam1": X1, "gam2": X2}``.
     verbose : bool
         Show alerts (models fit to different data, models of different
         types when ranking, columns dropped from the ranking).
@@ -190,7 +192,11 @@ def compare_performance(*models, names=None, metrics="all", rank: bool = False,
     if len(set(names)) < len(names):
         raise ValueError(f"Model names must be unique, got {names}.")
 
-    objs = [_wrap_pygam(o, X, y, weights) for o in objs]
+    def _pick(v, nm):
+        return v.get(nm) if isinstance(v, dict) else v
+
+    objs = [_wrap_pygam(o, _pick(X, nm), _pick(y, nm), _pick(weights, nm))
+            for nm, o in zip(names, objs)]
     rows, extras, kept = [], [], []
     unsupported = []
     for nm, obj in zip(names, objs):
