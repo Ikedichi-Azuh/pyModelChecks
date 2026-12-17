@@ -19,7 +19,7 @@ b=fit2)`) or a dict to choose others.
 |---|---|---|
 | `AIC`, `AICc`, `BIC` | all likelihood-based models | information criteria; lower is better |
 | `AIC_wt`, `AICc_wt`, `BIC_wt` | | `exp(-Δ/2)` normalized to sum to 1: the probability that the model is the best of the set |
-| `R2`, `R2_adjusted` | OLS, WLS, GLS; `R2` for Gaussian GLMs | |
+| `R2`, `R2_adjusted` | OLS, WLS, GLS; `R2` for Gaussian GLMs; `R2` (mgcv's adjusted R²) for GAMs | |
 | `R2_Tjur` | logistic (Logit, binomial GLM with logit link) | difference in mean fitted probability between 1s and 0s |
 | `R2_Nagelkerke` | other GLMs, Probit, Poisson, negative binomial | deviance-based, as R computes it |
 | `R2_conditional`, `R2_marginal`, `ICC` | MixedLM | Nakagawa's R² (fixed + random, fixed only) and the adjusted ICC |
@@ -41,6 +41,20 @@ information criteria use the ML log-likelihood by default
 (`estimator="ML"`, as in R), evaluated at the REML estimates when the model
 was fitted by REML. `estimator="REML"` uses the REML criterion, which is
 only comparable between models with the same fixed effects.
+
+## GAMs
+
+statsmodels `GLMGam` and pyGAM models are compared like R's `mgcv::gam`
+fits: the degrees of freedom in AIC, AICc and BIC are the effective degrees
+of freedom (+1 when the scale is estimated), `R2` is mgcv's adjusted R²
+(`summary(gam)$r.sq`), and Sigma comes from the Pearson residuals with
+n − edf. pyGAM models don't keep their data, so pass it:
+
+```python
+gamfit = LinearGAM(s(0) + s(1)).fit(X, y)
+lm_fit = smf.ols("Index ~ Salinity + Silt", data=df).fit()
+mc.compare_performance(lm_fit, gamfit, X=X, y=y)
+```
 
 ## Classification with more than two classes
 

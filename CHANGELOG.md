@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `compare_performance()` and `model_performance()` support GAMs: statsmodels `GLMGam` (before: treated as a GLM with every spline column counted as a parameter) and pyGAM models (pass `X=` and `y=`). Degrees of freedom are the effective degrees of freedom (+1 for an estimated scale) and `R2` is mgcv's adjusted R², as R's performance reports for `mgcv::gam`; values match R.
 - `model_plot()`, `model_diagnostics()` and `flagged_points()` support GAMs. statsmodels `GLMGam` was accepted before but treated as an unpenalized GLM, which overstated leverage and Cook's distance; leverage now comes from the penalized hat matrix and Cook's distance uses the effective degrees of freedom, as mgcv does. pyGAM models (`LinearGAM`, `PoissonGAM`, `LogisticGAM`, `GammaGAM`, ...) are new: pass the fitting data, `model_plot(gam, X=X, y=y)`. Checked against mgcv's `influence.gam()` and `cooks.distance.gam()`.
 
 ## 0.2.1 (2026-12-17)
