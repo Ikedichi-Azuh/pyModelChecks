@@ -208,3 +208,19 @@ def test_unsupported_model_is_dropped(iris_lms):
     with pytest.warns(UserWarning, match="not supported"):
         out = mc.compare_performance(lm1, lm2, "not a model")
     assert len(out) == 2
+
+
+def test_multinomial_classification_matches_r():
+    d = iris.assign(species_code=pd.Categorical(iris["Species"]).codes)
+    mn = smf.mnlogit("species_code ~ Sepal_Length", data=d).fit(disp=0)
+    row = mc.model_performance(mn).iloc[0]
+    _check(row, REF["multinom"], rtol=2e-5)  # nnet and statsmodels stop at slightly different points
+    assert mc.compare_performance(mn, mn.model.fit(disp=0), names=["a", "b"])["Model"].eq("MNLogit").all()
+
+
+def test_multiclass_auc_equals_binary_auc_for_two_classes():
+    rng = np.random.default_rng(3)
+    y = rng.integers(0, 2, 80)
+    p1 = np.clip(0.3 * y + rng.uniform(0, 0.7, 80), 0, 1)
+    P = np.column_stack([1 - p1, p1])
+    assert mc.compare._auc_multiclass(y, P) == pytest.approx(mc.compare._auc(y.astype(float), p1))

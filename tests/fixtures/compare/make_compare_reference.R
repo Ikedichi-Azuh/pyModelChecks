@@ -1,8 +1,8 @@
 # Reference values for pymodelchecks.compare_performance().
 # Run from this folder:  Rscript make_compare_reference.R
-# Uses performance 0.10.8, insight, lme4 1.1, MASS and loo 2.6.
+# Uses performance 0.10.8, insight, lme4 1.1, MASS, nnet, pROC and loo 2.6.
 suppressPackageStartupMessages({
-  library(performance); library(lme4); library(MASS); library(loo); library(jsonlite)
+  library(performance); library(lme4); library(MASS); library(loo); library(jsonlite); library(pROC)
 })
 
 write.csv(iris, "iris.csv", row.names = FALSE)
@@ -42,6 +42,21 @@ for (nm in names(single)) {
   out[[nm]] <- as_rows(model_performance(single[[nm]], verbose = FALSE))
 }
 out$nb_theta <- single$glm_nb$theta
+
+# Multinomial logit (nnet::multinom): performance gives AIC, AICc, BIC, McFadden R2,
+# RMSE and Sigma; pROC gives the Hand & Till multi-class AUC. R2_adjusted is
+# computed here with k = number of coefficients (performance 0.10.8 uses k = 1).
+mn <- nnet::multinom(Species ~ Sepal.Length, data = iris, trace = FALSE)
+mp <- as.data.frame(model_performance(mn, verbose = FALSE)); class(mp) <- "data.frame"
+probs <- predict(mn, type = "probs")
+p_obs <- probs[cbind(seq_len(nrow(iris)), as.integer(iris$Species))]
+k_mn <- length(coef(mn)); ll_mn <- as.numeric(logLik(mn))
+ll0 <- as.numeric(logLik(update(mn, ~ 1, trace = FALSE)))
+out$multinom <- list(AIC = mp$AIC, AICc = mp$AICc, BIC = mp$BIC, R2 = mp$R2,
+  R2_adjusted = 1 - (ll_mn - k_mn) / ll0, RMSE = mp$RMSE, Sigma = mp$Sigma,
+  Log_loss = -mean(log(p_obs)),
+  Accuracy = mean(levels(iris$Species)[max.col(probs)] == iris$Species),
+  AUC = as.numeric(pROC::multiclass.roc(iris$Species, probs, quiet = TRUE)$auc))
 
 # PSIS-LOO, WAIC and stacking weights from pointwise log-likelihood matrices
 set.seed(1)

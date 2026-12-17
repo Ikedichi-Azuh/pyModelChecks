@@ -11,7 +11,7 @@ Supported models
 ----------------
 * statsmodels linear models (OLS, WLS, GLS),
 * statsmodels GLMs (any family),
-* statsmodels discrete models (Logit, Probit, Poisson, NegativeBinomial),
+* statsmodels discrete models (Logit, Probit, MNLogit, Poisson, NegativeBinomial),
 * statsmodels ``MixedLM``,
 * Bayesian models through their pointwise log-likelihood: an ArviZ
   ``InferenceData`` or ``DataTree`` with a ``log_likelihood`` group, an
@@ -144,6 +144,9 @@ def compare_performance(*models, names=None, metrics="all", rank: bool = False,
         * ``RMSE`` (root mean squared response residual), ``Sigma``
           (residual standard deviation),
         * ``ICC`` (mixed models),
+        * multinomial (MNLogit, 3+ classes): McFadden ``R2`` and
+          ``R2_adjusted``, ``Log_loss``, ``Accuracy`` (most probable class)
+          and ``AUC`` (Hand & Till multi-class AUC),
         * binary outcomes: ``Log_loss``, ``Score_log``, ``Score_spherical``,
           ``PCP`` (percentage correctly predicted, Herron), ``Accuracy``
           (share classified correctly at a cut-off of 0.5) and ``AUC``,
@@ -419,6 +422,8 @@ def _performance(obj, mets: set, est: str):
         return _perf_glm(obj, mets), None
     if isinstance(model, RegressionModel):
         return _perf_linear(obj, mets), None
+    if isinstance(model, dm.MNLogit):
+        return _perf_multinomial(obj, mets), None
     if isinstance(model, (dm.Logit, dm.Probit)):
         return _perf_discrete_binary(obj, mets), None
     if isinstance(model, (dm.Poisson, dm.NegativeBinomial)):
@@ -640,6 +645,48 @@ def _perf_discrete_count(res, mets):
     df_resid = n - (p_mean - (1 if is_nb else 0))
     _count_metrics(out, mets, y, mu, alpha, float(np.sum((y - mu) ** 2 / var)), df_resid)
     return out
+
+
+def _perf_multinomial(res, mets):
+    """Multinomial logit (MNLogit): a classification model with K > 2 classes."""
+    model = res.model
+    Y = np.asarray(model.wendog, float)          # n x K indicator matrix
+    P = np.asarray(res.predict(), float)         # n x K class probabilities
+    n = float(res.nobs)
+    k = int(np.asarray(res.params).size)
+    llf, llnull = float(res.llf), float(res.llnull)
+    out = {}
+    _ics(out, mets, llf, k, n)
+    if "R2" in mets:
+        out["R2"] = 1 - llf / llnull                     # McFadden
+    if "R2_adj" in mets:
+        out["R2_adjusted"] = 1 - (llf - k) / llnull      # adjusted McFadden
+    if "RMSE" in mets:
+        out["RMSE"] = float(np.sqrt(np.mean((Y - P) ** 2)))
+    if "Sigma" in mets:
+        out["Sigma"] = float(np.sqrt(-2 * llf / (n - k)))
+    p_obs = np.sum(Y * P, axis=1)
+    if "Log_loss" in mets:
+        out["Log_loss"] = float(-np.mean(np.log(p_obs)))
+    if "Accuracy" in mets:
+        out["Accuracy"] = float(np.mean(P.argmax(axis=1) == Y.argmax(axis=1)))
+    if "AUC" in mets:
+        out["AUC"] = _auc_multiclass(Y.argmax(axis=1), P)
+    return out
+
+
+def _auc_multiclass(y, P) -> float:
+    """Hand & Till (2001) multi-class AUC: the mean over all pairs of classes
+    of the two one-against-the-other AUCs. Equals the usual AUC for two classes."""
+    K = P.shape[1]
+    aucs = []
+    for i in range(K):
+        for j in range(i + 1, K):
+            sel = (y == i) | (y == j)
+            a_ij = _auc((y[sel] == i).astype(float), P[sel, i])
+            a_ji = _auc((y[sel] == j).astype(float), P[sel, j])
+            aucs.append((a_ij + a_ji) / 2)
+    return float(np.nanmean(aucs))
 
 
 def _mixed_llf(res, reml: bool) -> float:
