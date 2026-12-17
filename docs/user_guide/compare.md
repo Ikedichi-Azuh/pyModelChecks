@@ -47,13 +47,16 @@ only comparable between models with the same fixed effects.
 ```python
 iris["species_code"] = pd.Categorical(iris["species"]).codes   # MNLogit needs a numeric response
 a = smf.mnlogit("species_code ~ sepal_length", data=iris).fit()
-b = smf.mnlogit("species_code ~ sepal_length + sepal_width", data=iris).fit(maxiter=1000)
-c = smf.mnlogit("species_code ~ petal_length + sepal_width", data=iris).fit(maxiter=1000)
+b = smf.mnlogit("species_code ~ sepal_length + sepal_width", data=iris).fit(method="bfgs", maxiter=5000)
+c = smf.mnlogit("species_code ~ petal_length + sepal_width", data=iris).fit(method="bfgs", maxiter=5000)
 mc.compare_performance(a, b, c, rank=True)
 ```
 
 statsmodels' formula interface needs the classes coded as integers
-(0, 1, 2), not strings.
+(0, 1, 2), not strings. When predictors nearly separate the classes (as
+petal length does for setosa), the default Newton optimizer can overflow to
+`nan`; BFGS with a few thousand iterations converges. Check
+`fit.mle_retvals["converged"]`.
 
 ## Ranking
 
