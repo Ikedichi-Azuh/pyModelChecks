@@ -37,4 +37,4 @@ __all__ = [
     "model_plot", "model_tests", "numerical_checks", "partial_residual_plot",
     "predictor_plot", "residual_correlogram", "residual_variogram", "vif", "simulated",
 ] + list(_simulated_all)
-__version__ = "0.2.0"
+__version__ = "0.2.1.dev0"
