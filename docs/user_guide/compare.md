@@ -27,6 +27,7 @@ b=fit2)`) or a dict to choose others.
 | `Sigma` | all | residual standard deviation (1 for binomial and count models) |
 | `Log_loss`, `PCP` | binary | log loss; percentage correctly predicted (Herron) |
 | `Accuracy`, `AUC` | binary | share classified correctly at a cut-off of 0.5; area under the ROC curve |
+| `R2`, `R2_adjusted`, `Log_loss`, `Accuracy`, `AUC` | multinomial (MNLogit, 3+ classes) | McFadden's R² and its adjusted form; share assigned to the right (most probable) class; Hand & Till multi-class AUC |
 | `Score_log`, `Score_spherical` | binary and count | proper scoring rules; higher is better |
 | `Dispersion` | count (Poisson, negative binomial) | Pearson χ² / residual df; about 1 when the variance matches the model, well above 1 means overdispersion |
 | `ELPD`, `LOOIC`, `WAIC` (+ `_SE`, `_wt`) | Bayesian | PSIS-LOO and WAIC from the pointwise log-likelihood; `LOOIC_wt` are stacking weights |
@@ -40,6 +41,19 @@ information criteria use the ML log-likelihood by default
 (`estimator="ML"`, as in R), evaluated at the REML estimates when the model
 was fitted by REML. `estimator="REML"` uses the REML criterion, which is
 only comparable between models with the same fixed effects.
+
+## Classification with more than two classes
+
+```python
+iris["species_code"] = pd.Categorical(iris["species"]).codes   # MNLogit needs a numeric response
+a = smf.mnlogit("species_code ~ sepal_length", data=iris).fit()
+b = smf.mnlogit("species_code ~ sepal_length + sepal_width", data=iris).fit(maxiter=1000)
+c = smf.mnlogit("species_code ~ petal_length + sepal_width", data=iris).fit(maxiter=1000)
+mc.compare_performance(a, b, c, rank=True)
+```
+
+statsmodels' formula interface needs the classes coded as integers
+(0, 1, 2), not strings.
 
 ## Ranking
 
@@ -73,7 +87,11 @@ with these deliberate differences:
   minus the log loss, as it should be).
 * For negative binomial models the scores use the fitted θ; R 0.10.8 uses
   `exp()` of the Pearson dispersion ratio as the size.
-* `Accuracy`, `AUC` and `Dispersion` are additions.
+* `Accuracy`, `AUC` and `Dispersion` are additions, as is `Log_loss` for
+  multinomial models.
+* McFadden's adjusted R² for multinomial models subtracts the number of
+  coefficients; R's performance 0.10.8 subtracts 1 (the number of parameter
+  groups), so its adjusted value is too close to the unadjusted one.
 * A statsmodels GLM with the `NegativeBinomial` family has a fixed α, so its
   AIC counts only the mean parameters, like R's `glm(family =
   negative.binomial(theta))`. `smf.negativebinomial()` estimates α, which is

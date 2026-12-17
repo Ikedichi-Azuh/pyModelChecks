@@ -487,8 +487,8 @@ be of different kinds (OLS, GLM, discrete, MixedLM, or Bayesian models
 through their pointwise log-likelihood for ELPD, LOOIC and WAIC); a measure a
 model doesn't have is empty. Each kind gets its own R² (R², Tjur,
 Nagelkerke, or Nakagawa's conditional and marginal R² with the ICC); count
-models add the **Dispersion** ratio and binary models **Accuracy** and
-**AUC**.
+models add the **Dispersion** ratio, and binary and multinomial
+(`MNLogit`) classification models **Accuracy** and **AUC**.
 
 ## Simulation-based residuals: `simulate_residuals()`
 
