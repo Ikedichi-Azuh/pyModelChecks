@@ -89,6 +89,19 @@ R's `plot()` for `lm` and `glm` fits. The figure has six panels in a 2×3
 grid. Autocorrelation checks live in their own function,
 [`autocorr_plot()`](https://github.com/Ikedichi-Azuh/pyModelChecks#autocorrelation-checks-autocorr_plot).
 
+GAMs work too: statsmodels `GLMGam` directly, and pyGAM models with the
+data they were fitted to, since pyGAM does not keep it:
+
+```python
+gamfit = LinearGAM(s(0) + s(1)).fit(X, y)
+mc.model_plot(gamfit, X=X, y=y)          # also model_diagnostics() and flagged_points()
+```
+
+For GAMs, leverage comes from the penalized hat matrix and Cook's distance
+uses the effective degrees of freedom instead of the number of columns, as
+mgcv's `influence.gam()` and `cooks.distance.gam()` do; the values match
+mgcv.
+
 Top row:
 
 1. Residuals vs fitted values: raw model residuals (deviance residuals for
@@ -581,6 +594,8 @@ and Dunn, P. K. & Smyth, G. K. (1996). Randomized quantile residuals.
   Gamma, Poisson, logistic, probit), `glm.nb` and `lmer`, and `loo` 2.6
   for PSIS-LOO, WAIC and stacking weights
   (`tests/fixtures/compare/make_compare_reference.R`).
+* mgcv 1.9 `influence.gam()` and `cooks.distance.gam()` for pyGAM and
+  statsmodels `GLMGam` fits (`tests/fixtures/gam/make_gam_reference.R`).
 
 `tests/fixtures/make_r_reference.R` regenerates the reference numbers.
 

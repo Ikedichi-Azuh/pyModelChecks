@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `model_plot()`, `model_diagnostics()` and `flagged_points()` support GAMs. statsmodels `GLMGam` was accepted before but treated as an unpenalized GLM, which overstated leverage and Cook's distance; leverage now comes from the penalized hat matrix and Cook's distance uses the effective degrees of freedom, as mgcv does. pyGAM models (`LinearGAM`, `PoissonGAM`, `LogisticGAM`, `GammaGAM`, ...) are new: pass the fitting data, `model_plot(gam, X=X, y=y)`. Checked against mgcv's `influence.gam()` and `cooks.distance.gam()`.
+
 ## 0.2.1 (2026-12-17)
 
 - New: `compare_performance()` compares several fitted models in one table, like R's `performance::compare_performance()`: AIC, AICc and BIC with their weights, R² (R²/adjusted for linear models, Tjur for logistic, Nagelkerke for other GLMs, Nakagawa's conditional and marginal R² and the ICC for MixedLM), RMSE, Sigma, log loss, PCP and scoring rules. Models can be of the same kind or not; missing measures are `NaN`. `rank=True` adds a `Performance_Score`. Additions to R: `Dispersion` (Pearson χ²/df) for count models, `Accuracy` and `AUC` for binary models. Bayesian models are compared through their pointwise log-likelihood (ArviZ `InferenceData`/`DataTree` or arrays) with ELPD, LOOIC (PSIS-LOO) and WAIC, also available as `psis_loo()` and `waic()`. `model_performance()` gives the measures for one model. Checked against performance 0.10.8 and loo 2.6.

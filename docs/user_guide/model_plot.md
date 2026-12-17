@@ -6,6 +6,19 @@ R's `plot()` for `lm` and `glm` fits. The figure has six panels in a 2×3
 grid. Autocorrelation checks live in their own function,
 [`autocorr_plot()`](autocorrelation.md).
 
+GAMs work too: statsmodels `GLMGam` directly, and pyGAM models with the
+data they were fitted to, since pyGAM does not keep it:
+
+```python
+gamfit = LinearGAM(s(0) + s(1)).fit(X, y)
+mc.model_plot(gamfit, X=X, y=y)          # also model_diagnostics() and flagged_points()
+```
+
+For GAMs, leverage comes from the penalized hat matrix and Cook's distance
+uses the effective degrees of freedom instead of the number of columns, as
+mgcv's `influence.gam()` and `cooks.distance.gam()` do; the values match
+mgcv.
+
 Top row:
 
 1. Residuals vs fitted values: raw model residuals (deviance residuals for
