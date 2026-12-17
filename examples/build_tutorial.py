@@ -27,6 +27,7 @@ This notebook walks through everything pyModelChecks does, with worked examples:
 * `flagged_points()`: the observations those plots point to
 * `predictor_plot()`: residuals against each predictor
 * `autocorr_plot()`: ACF, PACF, variograms and correlograms for temporal and spatial autocorrelation
+* `compare_performance()`: several models side by side, with AIC weights, R², RMSE and a ranking
 * `simulate_residuals()` and its tests and plots: simulation-based residuals for GLMs, mixed models and GAMs
 
 Most sections are classic diagnostics: they use the usual residuals of the fitted model, and nothing is simulated. They work for OLS, WLS, GLS, GLSAR, GLMs and the discrete count/binary models, fitted with formulas or with arrays. The last section adds simulation-based (quantile) residuals, following the method of the R package DHARMa.
@@ -452,6 +453,47 @@ The straight-line model misses the curve: the lowest bin sits above the diagonal
 
 """)
 md(r"""
+## 21. Comparing models: `compare_performance()`
+
+`mc.compare_performance(m1, m2, ...)` puts several fitted models side by side, like `performance::compare_performance()` in R: AIC, AICc and BIC with their weights (the probability that each model is the best of the set), R², RMSE and Sigma, plus family-specific measures. The models can be of the same kind or not; a measure a model doesn't have is left empty. Model names are taken from the variable names.
+""")
+code(r"""
+rng = np.random.default_rng(221)
+dc = pd.DataFrame({"x": rng.normal(size=200), "z": rng.normal(size=200),
+                   "g": rng.choice(["a", "b", "c"], size=200)})
+dc["y"] = 1 + 0.8 * dc.x + 0.4 * dc.x**2 + 0.3 * (dc.g == "b") + rng.normal(scale=0.7, size=200)
+
+lm_a = smf.ols("y ~ x", dc).fit()
+lm_b = smf.ols("y ~ x + I(x**2)", dc).fit()
+lm_c = smf.ols("y ~ x + I(x**2) + g + z", dc).fit()
+
+mc.compare_performance(lm_a, lm_b, lm_c)
+""")
+md(r"""
+`rank=True` rescales each measure to 0-1 (best = 1), averages them into a `Performance_Score` and sorts the models, best first. The raw AIC and BIC are replaced by their weights:
+""")
+code(r"""
+mc.compare_performance(lm_a, lm_b, lm_c, rank=True)
+""")
+md(r"""
+For count models the table adds the **Dispersion** ratio (Pearson χ² / residual df, about 1 when the variance matches the model) and proper scoring rules; for binary models it adds **Accuracy**, **AUC**, Tjur's R², log loss and the percentage correctly predicted. Here a Poisson and a negative binomial model of overdispersed counts:
+""")
+code(r"""
+rng = np.random.default_rng(222)
+cnt = pd.DataFrame({"x": rng.normal(size=300)})
+cnt["y"] = rng.negative_binomial(2, 2 / (2 + np.exp(1 + 0.5 * cnt.x)))
+
+poisson_fit = smf.poisson("y ~ x", cnt).fit(disp=0)
+negbin_fit = smf.negativebinomial("y ~ x", cnt).fit(disp=0)
+
+mc.compare_performance(poisson_fit, negbin_fit, rank=True)
+""")
+md(r"""
+The warning only notes that the two model classes differ, which is the point here. The Poisson model's dispersion is far above 1 and all the AIC weight goes to the negative binomial model.
+
+Bayesian models are compared through their pointwise log-likelihood (an ArviZ `InferenceData` with a `log_likelihood` group, or a draws × observations array): the table then shows ELPD, LOOIC (PSIS-LOO, as R's `loo`) and WAIC, with stacking weights for LOOIC.
+""")
+md(r"""
 ## 21. Simulation-based residuals: `simulate_residuals()`
 
 For count, binary and mixed models, classic residuals have patterns even when the model is right, which makes them hard to read. Simulation-based residuals avoid this:
@@ -606,6 +648,7 @@ md(r"""
 | Formal tests of the assumptions | `mc.model_tests(fit, time=..., order_by=...)` |
 | Did the fit converge, is it well conditioned? | `mc.numerical_checks(fit)` |
 | Logistic / probit models | `mc.binary_diagnostics(fit)` |
+| Which of several models fits best? | `mc.compare_performance(m1, m2, m3, rank=True)` |
 | Temporal autocorrelation | `mc.autocorr_plot(fit, time=...)` |
 | Spatial autocorrelation | `mc.autocorr_plot(fit, variogram=True, coords=...)` |
 | Variogram numbers without a plot | `mc.residual_variogram(residuals, coords, method)` |

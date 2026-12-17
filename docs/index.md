@@ -78,6 +78,13 @@ Calibration plot, calibration intercept and slope, Brier score,
 Hosmer-Lemeshow test and separation for logistic and probit models.
 :::
 
+:::{grid-item-card} Comparing models
+:link: user_guide/compare
+:link-type: doc
+Several models side by side, like R's `compare_performance()`: AIC and BIC
+weights, R², RMSE, dispersion, accuracy and AUC, with a ranking.
+:::
+
 :::{grid-item-card} Checked against R
 :link: user_guide/r_comparison
 :link-type: doc

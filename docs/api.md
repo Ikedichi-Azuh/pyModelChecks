@@ -57,6 +57,21 @@ import pymodelchecks as mc
    added_variable_plot
 ```
 
+### Comparing models
+
+```{eval-rst}
+.. currentmodule:: pymodelchecks
+
+.. autosummary::
+   :toctree: generated
+   :nosignatures:
+
+   compare_performance
+   model_performance
+   psis_loo
+   waic
+```
+
 ### Collinearity
 
 ```{eval-rst}

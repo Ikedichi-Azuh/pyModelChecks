@@ -26,15 +26,16 @@ from .influence import dfbetas_plot, influence_measures, influence_plot, influen
 from .model_tests import durbin_watson_test, model_tests, numerical_checks
 from .partial_plots import added_variable_plot, partial_residual_plot
 from .predictor_plot import predictor_plot
+from .compare import compare_performance, model_performance, psis_loo, waic
 from . import simulated
 from .simulated import *  # noqa: F401,F403
 from .simulated import __all__ as _simulated_all
 
 __all__ = [
     "BinaryDiagnostics", "CorrelogramResult", "ModelDiagnostics", "VariogramResult", "added_variable_plot",
-    "autocorr_plot", "binary_diagnostics", "condition_indices", "durbin_watson_test",
+    "autocorr_plot", "binary_diagnostics", "compare_performance", "condition_indices", "durbin_watson_test",
     "dfbetas_plot", "flagged_points", "influence_measures", "influence_plot", "influence_thresholds", "model_diagnostics",
-    "model_plot", "model_tests", "numerical_checks", "partial_residual_plot",
-    "predictor_plot", "residual_correlogram", "residual_variogram", "vif", "simulated",
+    "model_performance", "model_plot", "model_tests", "psis_loo", "numerical_checks", "partial_residual_plot",
+    "predictor_plot", "residual_correlogram", "residual_variogram", "vif", "waic", "simulated",
 ] + list(_simulated_all)
 __version__ = "0.2.1.dev0"

@@ -17,6 +17,7 @@ the discrete count and binary models, fitted with formulas or with arrays.
 | Are the predictors too correlated? | `mc.vif(fit)`, `mc.condition_indices(fit)` | [Collinearity](collinearity.md) |
 | Formal tests of the assumptions | `mc.model_tests(fit)`, `mc.numerical_checks(fit)` | [Formal tests](tests.md) |
 | Logistic and probit models | `mc.binary_diagnostics(fit)` | [Binary models](binary.md) |
+| Which of several models fits best? | `mc.compare_performance(m1, m2, rank=True)` | [Comparing models](compare.md) |
 
 For count, binary and mixed models, classical residuals have patterns even
 when the model is right. There, [simulation-based residuals](simulated.md)
@@ -33,5 +34,6 @@ effects
 collinearity
 tests
 binary
+compare
 r_comparison
 ```
