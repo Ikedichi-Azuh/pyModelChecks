@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix: with few observations (for example n = 32) the quantile curves in the residual-vs-predicted plot could wiggle through the points, because the smoothness criterion preferred a near-interpolating curve. The smoother now allows at most one degree of freedom per 12 observations (at least a straight line), so small data sets give straight or gently curved lines, as qgam does in DHARMa. Larger data sets are unaffected.
 - Scatter-type panels are square: `model_plot()`, `predictor_plot()`, `partial_residual_plot()`, `added_variable_plot()`, the calibration plot of `binary_diagnostics()`, and the variograms and correlogram of `autocorr_plot()` (as the simulated-residual plots already were). Default heights of the grid plots grow to match. In `model_plot()` the 4/n legend of the Cook's distance panel moved to the middle, clear of the labels at the top.
 - New: spatial correlogram. `autocorr_plot(fit, correlogram=True, coords=...)` adds Moran's I of the residuals per distance class, with a permutation envelope and red points where the permutation p < 0.05; `residual_correlogram()` returns the numbers (`CorrelogramResult`). Moran's I matches R's spdep for every distance class.
 - The temporal residual plot (`temporal_residual_plot()`, and `temporal_autocorrelation_test(..., plot=True)`) has a third panel with the partial autocorrelation function (PACF), with spikes beyond the 95% bounds in red, as in `autocorr_plot()`. The PACF matches R's `pacf()`. `pacf=False` gives the two-panel layout.

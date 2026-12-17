@@ -361,13 +361,24 @@ def _penalized_quantile_smooth(r, x, q, grid, n_knots=10, level=0.95,
         edf = float(np.trace(np.linalg.solve(A, BtW @ B)))
         return beta, edf, A
 
-    best = None
-    for lam in lambdas:
+    # With few observations the check loss can be driven to ~0 by a curve
+    # through the points, and the Schwarz criterion then picks it (its log
+    # loss goes to -inf). Allow at most about one degree of freedom per 12
+    # observations (at least a straight line), so small data sets give
+    # smooth curves, as qgam's smoothness selection does.
+    max_edf = max(2.0, n / 12)
+    best = fallback = None
+    for lam in sorted(lambdas, reverse=True):
         beta, edf, A = fit(lam)
+        if fallback is None:
+            fallback = (np.inf, lam, beta, edf)
+        if edf > max_edf + 1e-6:
+            continue
         loss = check(r - B @ beta) / n
         sic = np.log(max(loss, 1e-12)) + np.log(n) * edf / (2 * n)
         if best is None or sic < best[0]:
             best = (sic, lam, beta, edf)
+    best = best or fallback
     _, lam, beta, edf = best
     u = r - B @ beta
     # Hall-Sheather bandwidth and a scalar density of the residuals at 0

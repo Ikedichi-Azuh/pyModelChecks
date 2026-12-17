@@ -804,3 +804,39 @@ def test_temporal_test_result_below_panels():
     assert fig._supxlabel is not None and "Durbin-Watson" in fig._supxlabel.get_text()
     assert all(not a.texts for a in fig.axes)
     plt.close("all")
+
+
+def test_quantile_curves_smooth_for_small_n():
+    # n = 32 with a correct model: the quantile curves must not chase the
+    # points (they did, the Schwarz criterion picking near-interpolation)
+    from scipy.special import expit
+
+    n = 32
+    rng = np.random.default_rng(7)
+    x = rng.uniform(205, 450, n)
+    mu = expit(-3.9 + 0.0073 * x)
+    worst = 0.0
+    for s in range(10):
+        r = np.random.default_rng(s)
+        y = r.beta(26 * mu, 26 * (1 - mu))
+        sims = r.beta(26 * mu, 26 * (1 - mu), size=(200, n)).T
+        res = dh.create_simulated_residuals(sims, y, mu, seed=s)
+        curves = dh.quantile_test(res).details["curves"]
+        for q in curves:
+            c = np.asarray(curves[q][1])
+            g = np.linspace(0, 1, c.shape[0])
+            line = np.polyval(np.polyfit(g, c, 1), g)
+            worst = max(worst, float(np.max(np.abs(c - line))))
+    assert worst < 0.12
+
+
+def test_quantile_curve_still_bends_for_real_pattern():
+    rng = np.random.default_rng(3)
+    n = 60
+    x = np.sort(rng.uniform(-2, 2, n))
+    r = np.clip(0.3 + 0.1 * x**2 + rng.uniform(-0.15, 0.15, n), 0, 1)  # U-shape
+    sims = rng.uniform(size=(n, 250))
+    res = dh.create_simulated_residuals(sims, r, x, seed=1)
+    curve = np.asarray(dh.quantile_test(res, predictor=x).details["curves"][0.5][1])
+    mid = curve[len(curve) // 2]
+    assert curve[0] - mid > 0.15 and curve[-1] - mid > 0.15
