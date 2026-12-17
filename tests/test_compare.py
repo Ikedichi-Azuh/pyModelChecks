@@ -25,6 +25,12 @@ def _read(name):
 iris, mtcars, quine, sleep = (_read(f) for f in ("iris.csv", "mtcars.csv", "quine.csv", "sleepstudy.csv"))
 
 
+def _link(name):
+    # statsmodels < 0.14 names the link classes in lower case
+    links = sm.families.links
+    return getattr(links, name, None) or getattr(links, name.lower())
+
+
 def _check(row, ref, skip=(), rtol=1e-6):
     for key, val in ref.items():
         if key in ("Name", "Model") or key in skip:
@@ -122,10 +128,10 @@ def test_single_models_match_r(case):
     fams = sm.families
     fits = {
         "glm_gaussian": lambda: smf.glm("mpg ~ wt", data=mtcars).fit(),
-        "glm_gamma": lambda: smf.glm("mpg ~ wt", data=mtcars, family=fams.Gamma(fams.links.Log())).fit(),
+        "glm_gamma": lambda: smf.glm("mpg ~ wt", data=mtcars, family=fams.Gamma(_link("Log")())).fit(),
         "glm_poisson": lambda: smf.glm("Days ~ Eth + Sex + Age", data=quine, family=fams.Poisson()).fit(),
         "glm_probit": lambda: smf.glm("vs ~ wt + mpg", data=mtcars,
-                                      family=fams.Binomial(fams.links.Probit())).fit(),
+                                      family=fams.Binomial(_link("Probit")())).fit(),
         "lm_weighted": lambda: smf.wls("mpg ~ wt", data=mtcars, weights=mtcars["hp"]).fit(),
         "discrete_poisson": lambda: smf.poisson("Days ~ Eth + Sex + Age", data=quine).fit(disp=0),
         "discrete_probit": lambda: smf.probit("vs ~ wt + mpg", data=mtcars).fit(disp=0),

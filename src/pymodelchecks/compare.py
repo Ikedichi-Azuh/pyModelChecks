@@ -528,7 +528,7 @@ def _perf_glm(res, mets):
 
 def _is_logit(link) -> bool:
     # statsmodels' Probit and other CDF links subclass Logit, so check the exact type.
-    return type(link).__name__ == "Logit"
+    return type(link).__name__.lower() == "logit"
 
 
 def _tjur(y, p) -> float:
