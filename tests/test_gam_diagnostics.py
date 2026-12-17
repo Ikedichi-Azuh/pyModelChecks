@@ -84,3 +84,41 @@ def test_model_plot_and_flagged_points_for_gams():
     assert 5 in tab.index
     with pytest.raises(ValueError, match="do not keep their data"):
         mc.model_plot(gam)
+
+
+def _check_perf(row, ref):
+    for key, val in ref.items():
+        assert row[key] == pytest.approx(val, rel=1e-6), key
+
+
+@pytest.mark.parametrize("kind", ["gauss", "pois"])
+def test_pygam_compare_performance_matches_r(kind):
+    pygam = pytest.importorskip("pygam")
+    G = pygam.LinearGAM if kind == "gauss" else pygam.PoissonGAM
+    X = DATA[["x", "z"]]
+    y = DATA[f"y_{kind}"].to_numpy()
+    gam = G(pygam.s(0, n_splines=10) + pygam.s(1, n_splines=10)).fit(X, y)
+    if not np.allclose(gam._modelmat(X).toarray(),
+                       np.loadtxt(FIX / f"B_{kind}.csv", delimiter=","), atol=1e-10):
+        pytest.skip("this pyGAM version builds a different basis than the reference")
+    row = mc.model_performance(gam, X=X, y=y).iloc[0]
+    _check_perf(row, REF[kind]["performance"])
+
+
+def test_glmgam_compare_performance_matches_r():
+    row = mc.model_performance(_glmgam()).iloc[0]
+    _check_perf(row, REF["glmgam"]["performance"])
+    assert "Dispersion" in row.index
+
+
+def test_compare_glm_with_pygam():
+    pygam = pytest.importorskip("pygam")
+    X = DATA[["x", "z"]]
+    y = DATA["y_gauss"]
+    gam = pygam.LinearGAM(pygam.s(0) + pygam.s(1)).fit(X, y.to_numpy())
+    lin = sm.OLS(y, sm.add_constant(X)).fit()
+    out = mc.compare_performance(lin, gam, X=X, y=y)
+    assert list(out["Model"]) == ["OLS", "LinearGAM"]
+    assert out["AIC"].notna().all() and out["R2"].notna().all()
+    with pytest.raises(ValueError, match="do not keep their data"):
+        mc.compare_performance(lin, gam)

@@ -38,7 +38,8 @@
 * mgcv 1.9 `influence.gam()` and `cooks.distance.gam()` for pyGAM
   (`LinearGAM`, `PoissonGAM`) and statsmodels `GLMGam` fits, with the same
   penalized problem given to mgcv through `paraPen`: leverage, Cook's
-  distance and standardized residuals to 1e-5
+  distance and standardized residuals to 1e-5, and `model_performance()`
+  (AIC, AICc, BIC, R², RMSE, Sigma, scores) to 1e-6
   (`tests/fixtures/gam/make_gam_reference.R`).
 
 `tests/fixtures/make_r_reference.R` regenerates the reference numbers.

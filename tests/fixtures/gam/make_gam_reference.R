@@ -2,7 +2,7 @@
 # The penalized problem is the one pyGAM solved (gam_data.csv, fitted with
 # s(0, n_splines=10) + s(1, n_splines=10)): its model matrix B and penalty
 # matrix P (lambda included) are given to mgcv through paraPen with sp = 1.
-suppressPackageStartupMessages({library(mgcv); library(jsonlite)})
+suppressPackageStartupMessages({library(mgcv); library(jsonlite); library(performance)})
 d <- read.csv("gam_data.csv")
 out <- list()
 for (nm in c("gauss", "pois")) {
@@ -19,7 +19,8 @@ for (nm in c("gauss", "pois")) {
     coef = unname(coef(m)), hat = unname(h), edf = sum(m$edf), scale = sig2,
     cooks = unname(cooks.distance(m)),
     std_dev = unname(residuals(m, type = "deviance") / sqrt(sig2 * (1 - h))),
-    std_pearson = unname(residuals(m, type = "pearson") / sqrt(sig2 * (1 - h))))
+    std_pearson = unname(residuals(m, type = "pearson") / sqrt(sig2 * (1 - h))),
+    performance = as.list(as.data.frame(model_performance(m, verbose = FALSE))))
 }
 writeLines(toJSON(out, digits = NA, auto_unbox = TRUE, pretty = TRUE), "gam_reference.json")
 
@@ -33,5 +34,6 @@ m <- gam(d$y_pois ~ X - 1, family = poisson(), paraPen = list(X = list(S, sp = 2
 h <- influence(m)
 out$glmgam <- list(coef = unname(coef(m)), hat = unname(h), edf = sum(m$edf),
   cooks = unname(cooks.distance(m)),
-  std_dev = unname(residuals(m, type = "deviance") / sqrt(1 - h)))
+  std_dev = unname(residuals(m, type = "deviance") / sqrt(1 - h)),
+  performance = as.list(as.data.frame(model_performance(m, verbose = FALSE))))
 writeLines(toJSON(out, digits = NA, auto_unbox = TRUE, pretty = TRUE), "gam_reference.json")

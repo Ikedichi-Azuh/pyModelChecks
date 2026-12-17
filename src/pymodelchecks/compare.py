@@ -13,6 +13,10 @@ Supported models
 * statsmodels GLMs (any family),
 * statsmodels discrete models (Logit, Probit, MNLogit, Poisson, NegativeBinomial),
 * statsmodels ``MixedLM``,
+* GAMs: statsmodels ``GLMGam`` and pyGAM models (pass ``X=`` and ``y=``
+  for pyGAM). As for mgcv's ``gam`` in R, the degrees of freedom are the
+  effective degrees of freedom (+1 for an estimated scale) and ``R2`` is
+  mgcv's adjusted R² (``summary(gam)$r.sq``),
 * Bayesian models through their pointwise log-likelihood: an ArviZ
   ``InferenceData`` or ``DataTree`` with a ``log_likelihood`` group, an
   xarray object, or an array of shape (draws, observations) or
@@ -55,7 +59,7 @@ _NOT_RANKED = ("AIC", "AICc", "BIC", "LOOIC", "WAIC", "ELPD", "ELPD_SE", "LOOIC_
 # public API
 # --------------------------------------------------------------------------
 def model_performance(model, metrics="all", estimator: str = "ML",
-                      verbose: bool = True) -> pd.DataFrame:
+                      verbose: bool = True, X=None, y=None, weights=None) -> pd.DataFrame:
     """Performance metrics of one fitted model, as a one-row DataFrame.
 
     Parameters
@@ -83,6 +87,7 @@ def model_performance(model, metrics="all", estimator: str = "ML",
     pandas.DataFrame
         One row; the columns depend on the model (see :func:`compare_performance`).
     """
+    model = _wrap_pygam(model, X, y, weights)
     out, _ = _performance(model, _parse_metrics(metrics), _parse_estimator(estimator))
     if out is None:
         if verbose:
@@ -94,6 +99,7 @@ def model_performance(model, metrics="all", estimator: str = "ML",
 
 def compare_performance(*models, names=None, metrics="all", rank: bool = False,
                         estimator: str = "ML", verbose: bool = True,
+                        X=None, y=None, weights=None,
                         **named_models) -> pd.DataFrame:
     """Compare several fitted models in one table.
 
@@ -122,6 +128,9 @@ def compare_performance(*models, names=None, metrics="all", rank: bool = False,
         best.
     estimator : {"ML", "REML"}
         Likelihood used for the information criteria of mixed models.
+    X, y, weights
+        The data pyGAM models were fitted to (pyGAM does not keep it); used
+        for every pyGAM model in the comparison.
     verbose : bool
         Show alerts (models fit to different data, models of different
         types when ranking, columns dropped from the ranking).
@@ -181,6 +190,7 @@ def compare_performance(*models, names=None, metrics="all", rank: bool = False,
     if len(set(names)) < len(names):
         raise ValueError(f"Model names must be unique, got {names}.")
 
+    objs = [_wrap_pygam(o, X, y, weights) for o in objs]
     rows, extras, kept = [], [], []
     unsupported = []
     for nm, obj in zip(names, objs):
@@ -280,6 +290,8 @@ def _guess_names(models, frame) -> list:
 
 
 def _model_label(obj) -> str:
+    if hasattr(obj, "gam") and type(obj).__name__ == "_PyGAMFit":
+        return type(obj.gam).__name__
     if _loglik_matrix(obj) is not None:
         return type(obj).__name__ if not isinstance(obj, np.ndarray) else "log-likelihood"
     model = getattr(obj, "model", None)
@@ -416,8 +428,12 @@ def _performance(obj, mets: set, est: str):
     from statsmodels.regression.mixed_linear_model import MixedLM
     from statsmodels.discrete import discrete_model as dm
 
+    if type(obj).__name__ == "_PyGAMFit":
+        return _perf_pygam(obj, mets), None
     if isinstance(model, MixedLM):
         return _perf_mixed(obj, mets, est), None
+    if type(model).__name__ == "GLMGam":
+        return _perf_glmgam(obj, mets), None
     if isinstance(model, GLM):
         return _perf_glm(obj, mets), None
     if isinstance(model, RegressionModel):
@@ -687,6 +703,91 @@ def _auc_multiclass(y, P) -> float:
             a_ji = _auc((y[sel] == j).astype(float), P[sel, j])
             aucs.append((a_ij + a_ji) / 2)
     return float(np.nanmean(aucs))
+
+
+def _wrap_pygam(obj, X, y, weights):
+    """pyGAM models do not keep their data: wrap them with it."""
+    if type(obj).__module__.split(".")[0] != "pygam":
+        return obj
+    from .model_plot import _PyGAMFit
+
+    f = _PyGAMFit(obj, X, y, weights)
+    f.model.endog = f.y
+    f.model.endog_names = getattr(y, "name", None)
+    return f
+
+
+def _family_llf(kind, y, mu, wt, dev):
+    """Log-likelihood as R's ``family$aic`` defines it (as mgcv uses it):
+    dispersion deviance / n for the Gaussian, Gamma and inverse Gaussian."""
+    n = wt.sum()
+    if kind == "gaussian":
+        return float(-0.5 * (n * (np.log(2 * np.pi * dev / n) + 1) - np.sum(np.log(wt))))
+    if kind == "poisson":
+        return float(np.sum(wt * stats.poisson.logpmf(y, mu)))
+    if kind == "binomial":
+        return float(np.sum(wt * stats.binom.logpmf(np.round(y), 1, mu)))
+    if kind == "gamma":
+        disp = dev / n
+        return float(np.sum(wt * stats.gamma.logpdf(y, a=1 / disp, scale=mu * disp)))
+    if kind == "inverse_gaussian":
+        disp = dev / n
+        return float(-0.5 * (n * (np.log(disp * 2 * np.pi) + 1) + 3 * np.sum(np.log(y) * wt)))
+    return float("nan")
+
+
+def _perf_gam_common(mets, kind, y, mu, wt, dev, edf, pearson_chi2):
+    """Metrics of a penalized GAM, as R's performance does for mgcv::gam."""
+    n = float(len(y))
+    scale_free = kind in ("poisson", "binomial")
+    k = edf + (0 if scale_free else 1)
+    out = {}
+    _ics(out, mets, _family_llf(kind, y, mu, wt, dev), k, n)
+    if mets & {"R2", "R2_adj"}:
+        # mgcv's summary(gam)$r.sq: adjusted R2 on the response scale
+        sw = np.sqrt(wt)
+        out["R2"] = float(1 - np.var(sw * (y - mu), ddof=1) * (n - 1)
+                          / (np.var(sw * y, ddof=1) * (n - edf)))
+    if "RMSE" in mets:
+        out["RMSE"] = float(np.sqrt(np.mean((y - mu) ** 2)))
+    scale = 1.0 if scale_free else pearson_chi2 / (n - edf)
+    if "Sigma" in mets:
+        out["Sigma"] = float(np.sqrt(scale))
+    if kind == "binomial" and _is_bernoulli(y):
+        _binary_metrics(out, mets, y, mu)
+    if kind == "poisson":
+        _count_metrics(out, mets, y, mu, None, pearson_chi2, n - edf)
+    return out
+
+
+def _perf_glmgam(res, mets):
+    kind = _glm_kind(res)
+    model = res.model
+    y = np.asarray(model.endog, float)
+    mu = np.asarray(res.fittedvalues, float)
+    wt = np.asarray(model.var_weights, float) * np.asarray(model.freq_weights, float)
+    edf = float(np.sum(res.edf))
+    return _perf_gam_common(mets, kind, y, mu, wt, float(res.deviance), edf,
+                            float(res.pearson_chi2))
+
+
+_PYGAM_KIND = {"NormalDist": "gaussian", "PoissonDist": "poisson", "BinomialDist": "binomial",
+               "GammaDist": "gamma", "InvGaussDist": "inverse_gaussian"}
+
+
+def _perf_pygam(f, mets):
+    gam = f.gam
+    dist = gam.distribution
+    kind = _PYGAM_KIND.get(type(dist).__name__, "other")
+    y, wt = f.y, f.weights
+    mu = np.asarray(gam.predict_mu(f.X), float).ravel()
+    from .model_plot import _pygam_diagnostics
+
+    edf = float(_pygam_diagnostics(f).n_params)
+    dev = float(np.sum(wt * np.asarray(dist.deviance(y=y, mu=mu, scaled=False), float)))
+    V = np.asarray(dist.V(mu), float)
+    pearson = float(np.sum(wt * (y - mu) ** 2 / V))
+    return _perf_gam_common(mets, kind, y, mu, wt, dev, edf, pearson)
 
 
 def _mixed_llf(res, reml: bool) -> float:
