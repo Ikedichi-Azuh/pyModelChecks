@@ -56,6 +56,14 @@ lm_fit = smf.ols("Index ~ Salinity + Silt", data=df).fit()
 mc.compare_performance(lm_fit, gamfit, X=X, y=y)
 ```
 
+When the GAMs use different predictors, give each its data by name:
+
+```python
+gam1 = LinearGAM(s(0) + s(1)).fit(X1, y)
+gam2 = LinearGAM(s(0) + s(1) + te(2, 3)).fit(X2, y)
+mc.compare_performance(gam1, gam2, X={"gam1": X1, "gam2": X2}, y=y)
+```
+
 ## Classification with more than two classes
 
 ```python

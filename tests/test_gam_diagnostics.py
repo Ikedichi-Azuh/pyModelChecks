@@ -122,3 +122,18 @@ def test_compare_glm_with_pygam():
     assert out["AIC"].notna().all() and out["R2"].notna().all()
     with pytest.raises(ValueError, match="do not keep their data"):
         mc.compare_performance(lin, gam)
+
+
+def test_compare_pygam_models_with_different_data():
+    pygam = pytest.importorskip("pygam")
+    rng = np.random.default_rng(2)
+    df = pd.DataFrame(rng.normal(size=(200, 4)), columns=list("abcd"))
+    y = np.sin(df.a) + df.b + 0.8 * df.c * df.d + rng.normal(scale=0.5, size=200)
+    X1, X2 = df[["a", "b"]], df[["a", "b", "c", "d"]]
+    gam1 = pygam.LinearGAM(pygam.s(0) + pygam.s(1)).fit(X1, y)
+    gam2 = pygam.LinearGAM(pygam.s(0) + pygam.s(1) + pygam.te(2, 3)).fit(X2, y)
+    out = mc.compare_performance(gam1, gam2, X={"gam1": X1, "gam2": X2}, y=y)
+    assert list(out["Name"]) == ["gam1", "gam2"]
+    one = mc.model_performance(gam2, X=X2, y=y).iloc[0]
+    assert out.loc[1, "AIC"] == pytest.approx(one["AIC"])
+    assert out.loc[1, "AIC"] < out.loc[0, "AIC"]  # the interaction is real
