@@ -26,5 +26,14 @@
 * spdep 1.3 `moran()` with `dnearneigh()` distance bands and binary
   weights: identical Moran's I and pair counts for every distance class of
   the correlogram (`tests/fixtures/make_correlogram_reference.R`).
+* performance 0.10.8 `compare_performance()` and `model_performance()`
+  for `lm` (also weighted), Gaussian, Gamma, Poisson, logistic and probit
+  `glm`, `glm.nb` and `lmer` (random intercept and random slope): AIC,
+  AICc, BIC and their weights, all R² measures, ICC, RMSE, Sigma, log loss,
+  PCP and the ranking score, to 1e-5. Binary and negative binomial scoring
+  rules differ on purpose (see [Comparing models](compare.md#differences-from-r)).
+  `loo::loo()`, `loo::waic()` and `loo::stacking_weights()` on the same
+  log-likelihood matrices: ELPD, LOOIC, WAIC and the Pareto k values to
+  1e-8 (`tests/fixtures/compare/make_compare_reference.R`).
 
 `tests/fixtures/make_r_reference.R` regenerates the reference numbers.

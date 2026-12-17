@@ -26,6 +26,9 @@
   `numerical_checks()` for convergence, rank deficiency and conditioning
 * `binary_diagnostics()`: calibration plot, Hosmer-Lemeshow test, Brier
   score and separation for logistic and probit models
+* `compare_performance()`: several models side by side (of the same kind or
+  not), with AIC/BIC weights, R², RMSE, dispersion, accuracy and AUC, and an
+  optional ranking, like R's `performance::compare_performance()`
 * `simulate_residuals()` and its tests and plots: simulation-based
   (quantile) residuals for GLMs, mixed models and GAMs, following the
   method of the R package DHARMa
@@ -458,6 +461,35 @@ depends on the number and placement of the bins, has little power in small
 samples and flags trivial differences in large ones: use it alongside the
 plot and the other measures, not on its own.
 
+## Comparing models: `compare_performance()`
+
+```python
+lm1 = smf.ols("Sepal_Length ~ Species", data=iris).fit()
+lm2 = smf.ols("Sepal_Length ~ Species + Petal_Length", data=iris).fit()
+lm3 = smf.ols("Sepal_Length ~ Species * Sepal_Width", data=iris).fit()
+
+mc.compare_performance(lm1, lm2, lm3)
+mc.compare_performance(lm1, lm2, lm3, rank=True)
+```
+
+```
+  Name Model     AIC   AIC_wt    AICc  AICc_wt     BIC   BIC_wt     R2  R2_adjusted   RMSE  Sigma
+0  lm1   OLS  231.45  6.4e-28  231.73  6.9e-28  243.49  2.9e-27  0.619        0.614  0.510  0.515
+1  lm2   OLS  106.23  1.0e+00  106.65  1.0e+00  121.29  1.0e+00  0.837        0.833  0.333  0.338
+2  lm3   OLS  187.09  2.8e-18  187.88  2.3e-18  208.17  1.4e-19  0.727        0.718  0.431  0.440
+```
+
+One row per model, the same numbers as R's `performance::compare_performance()`.
+The `_wt` columns are Akaike weights: the probability that each model is
+the best of the set. `rank=True` adds a `Performance_Score` (each measure
+rescaled to 0-1 and averaged) and sorts the models, best first. Models can
+be of different kinds (OLS, GLM, discrete, MixedLM, or Bayesian models
+through their pointwise log-likelihood for ELPD, LOOIC and WAIC); a measure a
+model doesn't have is empty. Each kind gets its own R² (R², Tjur,
+Nagelkerke, or Nakagawa's conditional and marginal R² with the ICC); count
+models add the **Dispersion** ratio and binary models **Accuracy** and
+**AUC**.
+
 ## Simulation-based residuals: `simulate_residuals()`
 
 For GLMs, mixed models, GAMs and models with correlated errors, classic
@@ -545,6 +577,10 @@ and Dunn, P. K. & Smyth, G. K. (1996). Randomized quantile residuals.
   semivariances; `fit.variogram(fit.method = 1)` spherical and exponential
   fits give the same curves within 2%. gstat's exponential range is the
   scale *a*; pyModelChecks reports the practical range 3*a*.
+* performance 0.10.8 `compare_performance()` for `lm`, `glm` (Gaussian,
+  Gamma, Poisson, logistic, probit), `glm.nb` and `lmer`, and `loo` 2.6
+  for PSIS-LOO, WAIC and stacking weights
+  (`tests/fixtures/compare/make_compare_reference.R`).
 
 `tests/fixtures/make_r_reference.R` regenerates the reference numbers.
 
@@ -572,6 +608,8 @@ The classic diagnostics follow the conventions of R's `plot.lm()`,
 `rstandard()`, `rstudent()` and `cooks.distance()`, the variograms those of
 gstat, and the variance inflation factors those of `car::vif()`. The
 simulation-based residuals follow the method of the R package DHARMa by
-Florian Hartig; see [Based on DHARMa](#based-on-dharma).
+Florian Hartig; see [Based on DHARMa](#based-on-dharma). `compare_performance()`
+follows the R package performance (Lüdecke et al., 2021, *JOSS* 6(60), 3139)
+and its PSIS-LOO the R package loo (Vehtari, Gelman & Gabry, 2017).
 pyModelChecks is released under the GNU General Public License v3 or later;
 see [LICENSE](https://github.com/Ikedichi-Azuh/pyModelChecks/blob/main/LICENSE).
