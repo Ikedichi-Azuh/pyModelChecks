@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "pyModelChecks"
-version = "0.2.2.dev0"
+version = "0.2.2"
 description = "A Python toolkit for regression diagnostics: classical R-style checks and simulation-based residuals"
 readme = "README.md"
 maintainers = [{ name = "Ikedichi" }]

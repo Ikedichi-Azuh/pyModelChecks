@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.2 (2026-12-22)
 
 - `compare_performance()`: pyGAM models fitted to different data can be compared by passing `X` (and `y`, `weights`) as a dict keyed by model name.
 - `compare_performance()` and `model_performance()` support GAMs: statsmodels `GLMGam` (before: treated as a GLM with every spline column counted as a parameter) and pyGAM models (pass `X=` and `y=`). Degrees of freedom are the effective degrees of freedom (+1 for an estimated scale) and `R2` is mgcv's adjusted R², as R's performance reports for `mgcv::gam`; values match R.
